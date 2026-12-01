@@ -79,7 +79,7 @@ def test_page_checks():
         report("test-page: Revenue ▲ 14.2% first", rows and rows[0]["cells"][:3] == ["Revenue", "$482.6M", "▲ 14.2%"], str(rows[0]["cells"] if rows else None))
         visible = [r["cells"][0] for r in rows if r["shown"]]
         report("test-page: main table is Revenue, Gross profit, Operating income, Net income and both guidance rows",
-               visible == ["Revenue", "Gross profit", "Operating income", "Net income", "Guidance · Revenue", "Guidance · Diluted EPS"] and len(rows) == 6, str(visible))
+               visible == ["Revenue", "Gross profit", "Operating income", "Net income", "Guidance · Revenue", "Guidance · Diluted EPS"] and len(rows) == 7, str(visible))
         report("test-page: no Q3 2025 rows", not any(r["cells"][3] == "Q3 2025" for r in rows))
         gp = [r for r in rows if r["cells"][0] == "Gross profit"]
         report("test-page: Gross profit's Change cell tooltip shows the prior value", bool(gp) and gp[0]["changeTitle"] == "vs $176.2M in Q3 2025", gp[0]["changeTitle"] if gp else "")

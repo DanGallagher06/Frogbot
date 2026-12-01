@@ -111,8 +111,9 @@ def main():
             continue
         passed, fails, skipped = counts
         new_fails = fails - known
-        # A suite that crashed still prints its counts on the way out; its exit code says so.
-        if code != 0 and new_fails <= 0:
+        # A suite that crashed still prints its counts on the way out, with no failures among
+        # them; its exit code says so. (A suite with only known failures also exits 1.)
+        if code != 0 and fails == 0:
             failed = True
             print(f"{suite:<24} stopped early (exit {code}) after {passed} passed  ({seconds:.0f}s)")
             continue

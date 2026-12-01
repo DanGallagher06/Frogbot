@@ -134,6 +134,10 @@ def expected_rows(facts):
     best = lambda f: (-_recency(f), -CONF[f["labelConfidence"]], -CONF.get(f["periodConfidence"], 0), -(f["score"] or 0), pos[f["id"]])
     lists = [(sorted(g, key=best), sorted(tucked.get(k, []), key=best)) for k, g in groups.items()]
     lists.sort(key=lambda x: (_rank(x[0][0]), 1 if x[0][0]["role"] == "change" else 0, first[x[0][0]["label"]], -(x[0][0]["score"] or 0), pos[x[0][0]["id"]]))
+    # Guidance always has a visible row: the best guidance group takes the 7th place if ranked lower.
+    g = next((i for i, (group, _) in enumerate(lists) if group[0]["role"] == "guidance"), None)
+    if g is not None and g >= 7:
+        lists.insert(6, lists.pop(g))
     out = []
     for i, (group, extra) in enumerate(lists):
         out += [(f["id"], j == 0 and i < 7) for j, f in enumerate(group)] + [(f["id"], False) for f in extra]

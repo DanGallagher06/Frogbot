@@ -42,6 +42,58 @@
     ["Earnings", /\bearnings\b/gi],
     ["Market cap", /\bmarket (?:cap|capitalization|value)\b/gi],
   ];
+  // Market figures in news: index moves, share-price moves, futures, bond yields, IPO prices
+  // and valuations. Only for moves (percentages and points) and, for money, prices and
+  // valuations; and only when no company metric is nearer the figure. Labels are built from the
+  // match: "S&P 500 futures", "Nvidia shares", "10-year Treasury yield".
+  const INDEX_NAME = {
+    "dow jones industrial average": "Dow", "dow jones": "Dow", dow: "Dow", "s&p": "S&P 500", "s&p 500": "S&P 500",
+    nasdaq: "Nasdaq", "nasdaq composite": "Nasdaq", "nasdaq 100": "Nasdaq 100", "nasdaq-100": "Nasdaq 100",
+  };
+  const MARKET_TERMS = [
+    {
+      moves: true,
+      re: /\b(S&P 500|S&P|Nasdaq(?:[ -]100| Composite)?|Dow Jones Industrial Average|Dow Jones|Dow|FTSE 100|FTSE 250|Kospi|Nikkei(?: 225)?|DAX|Stoxx 600|Euro Stoxx 50|Hang Seng|CAC 40|Russell 2000|Shanghai Composite)(\s+futures)?\b/g,
+      label: (m) => (INDEX_NAME[m[1].toLowerCase()] || m[1]) + (m[2] ? " futures" : ""),
+    },
+    {
+      moves: true,
+      re: /\b(\d{1,2}-year)\s+(?:(Treasury|gilt|Bund|bond|note)\s+)?yields?\b|\byields? on (?:the )?(\d{1,2}-year)\s+(Treasury|gilt|Bund|bond|note)s?\b/gi,
+      label: (m) => `${m[1] || m[3]} ${(m[2] || m[4] || "Treasury").replace(/^treasury$/i, "Treasury")} yield`,
+    },
+    {
+      moves: true,
+      prices: true,
+      re: /\b[Ss]hares of ((?:[A-Z][\w&.'’-]*)(?:\s+[A-Z][\w&.'’-]*){0,2})|\b([A-Z][\w&.'’-]*(?:\s+[A-Z][\w&.'’-]*){0,2}?)(?:['’]s)?\s+(?:shares|stock)\b|\b(?:[Ss]hare|[Ss]tock) price\b|\b(?:[Tt]he|[Ii]ts|[Tt]heir) (?:stock|shares)\b/g,
+      label: (m) => {
+        const name = cleanName(collapse(m[1] || m[2] || ""));
+        if (/\bprice\b/i.test(m[0])) return "Share price";
+        return name && !/^(?:The|Its|Their|Class|Common)$/i.test(name) ? `${name} shares` : "Shares";
+      },
+    },
+    { prices: true, re: /\b(?:initial public offering|IPO|offering|listing)(?:\s*\(IPO\))?\s+price\b|\bpriced (?:its |the )?(?:IPO|shares|offering) at\b/gi, label: () => "IPO price" },
+    { prices: true, re: /\bvaluation\b|\bvalued at\b|\bvaluing (?:it|the company) at\b/gi, label: () => "Valuation" },
+  ];
+
+  // The market term ending closest before `pos` within [from, pos), for a figure of this type.
+  function marketTermBefore(text, from, pos, type) {
+    const move = type === "percent" || type === "percentagePoints" || type === "basisPoints";
+    const price = type === "money" || type === "perShare";
+    const slice = text.slice(from, pos);
+    let best = null;
+    for (const t of MARKET_TERMS) {
+      if (!((move && t.moves) || (price && t.prices))) continue;
+      t.re.lastIndex = 0;
+      for (const m of slice.matchAll(t.re)) {
+        // Money next to "Nvidia shares" isn't a price; only "share price" is.
+        if (price && !move && t.moves && !/\bprice\b/i.test(m[0])) continue;
+        const end = m.index + m[0].length;
+        if (!best || end > best.end) best = { label: t.label(m), start: from + m.index, end: from + end, length: m[0].length, market: true };
+      }
+    }
+    return best;
+  }
+
   const TOPIC_OF_LABEL = {
     Revenue: "revenue/sales",
     "Gross profit": "gross profit",
@@ -69,7 +121,9 @@
   // Words that change a figure's meaning. Segment names are found separately.
   const FIXED_QUALIFIER = /^(?:GAAP|non-GAAP|adjusted|diluted|basic|organic|constant-currency)$/i;
   // Capitalised words that aren't segment names when they sit before a finance term.
-  const NOT_SEGMENT = /^(?:The|A|An|Its|Their|Our|His|Her|This|That|Total|Quarterly|Annual|Record|New|Strong|Overall|Company|Group|Full-year|Fiscal|Second-quarter|Third-quarter|Fourth-quarter|First-quarter|Q[1-4]|H[12]|GAAP|Non-GAAP|Adjusted|Diluted|Basic)$/;
+  const NOT_SEGMENT = /^(?:The|A|An|Its|Their|Our|His|Her|This|That|Total|Quarterly|Annual|Record|New|Strong|Overall|Company|Group|Full-year|Fiscal|Second-quarter|Third-quarter|Fourth-quarter|First-quarter|Q[1-4]|H[12]|GAAP|Non-GAAP|Adjusted|Diluted|Basic|Chief|Executive|Officer|Financial|Chair|Chairman|Chairwoman|President|Director|CEO|CFO|COO)$/;
+  // Speakers and job titles: never a segment or a qualifier.
+  const PERSON_TITLE = /\b(?:Chief|Executive|Officer|Chair(?:man|woman)?|President|Director|CEO|CFO|COO|said|says)\b/;
   // Headings that are section titles rather than segment names.
   const GENERIC_HEADING = /^(?:highlights?|summary|overview|outlook|results?|financial|quarterly|full[\s-]year|fourth|third|second|first|q[1-4]|recent|business|key|about|forward|conference|cfo|commentary|earnings|segments?|performance|guidance|dividends?|capital|returns?|news|update)\b/i;
 
@@ -77,7 +131,7 @@
   const WHEN_TYPES = new Set(["period", "date", "year"]);
   const POINTS_OR_PERCENT = new Set(["percent", "basisPoints", "percentagePoints"]);
   const CHANGE_BEFORE =
-    /\b(?:up|down|rose|rise|fell|fall|grew|grow|increased?|decreased?|declined?|jumped|climbed|slipped|gained|lost|expanded|contracted|improved|widened|narrowed|dropped|surged|soared|plunged|slid|raised|cut|lowered|boosted|trimmed|by|increase of|decrease of|decline of|growth(?: rate)? of|gain of|drop of|rise of|(?:increase|decrease|decline|growth|gain|drop|rise) (?:was|were|is)(?:\s+at)?)\s+(?:by\s+)?(?:about\s+|approximately\s+|roughly\s+|nearly\s+|almost\s+|more than\s+)?$/i;
+    /\b(?:up|down|rose|rise|fell|fall|grew|grow|increased?|decreased?|declined?|jumped|climbed|slipped|gained|lost|expanded|contracted|improved|widened|narrowed|dropped|surged|soared|plunged|slid|raised|cut|lowered|boosted|trimmed|added|rallied|tumbled|slumped|sank|shed|retreated|advanced|by|increase of|decrease of|decline of|growth(?: rate)? of|gain of|drop of|rise of|(?:increase|decrease|decline|growth|gain|drop|rise) (?:was|were|is)(?:\s+at)?)\s+(?:by\s+)?(?:about\s+|approximately\s+|roughly\s+|nearly\s+|almost\s+|more than\s+)?$/i;
   const CHANGE_AFTER = /^\s*(?:(?:year|quarter)[\s-](?:over|on)[\s-](?:year|quarter)|sequential(?:ly)?\b|from\b|higher|lower|increase|decrease|growth|rise|gain|jump|drop|decline)/i;
   const CHANGE_HEADER = /\b(?:change|chg|q\/q|y\/y|yoy|qoq|growth|vs\.?|increase|decrease|%)\b|%/i;
   // Estimates: "Analysts expected revenue of $10.2B" (an analyst subject, no comma between),
@@ -92,13 +146,15 @@
   // Direction (step 11). A word must make the direction plain; anything else gives none.
   // "Flip" words change meaning with their subject ("the loss narrowed", "the decline
   // eased"), so for now they give no direction either.
-  const UP_WORD = /^(?:rose|rise|rises|rising|grew|grow|grows|growing|growth|increased|increase|increases|increasing|jumped|jump|jumps|climbed|climb|climbs|surged|surge|surges|gained|gain|gains|improved|improve|improves|expanded|expand|expands|up|higher|beat|beats|topped|tops|exceeded|exceeds|record)$/i;
-  const DOWN_WORD = /^(?:fell|fall|falls|falling|declined|decline|declines|declining|decreased|decrease|decreases|dropped|drop|drops|slipped|slips|slid|slide|slides|shrank|shrink|shrinks|shrunk|contracted|contracts|contraction|down|lower|missed|miss|misses)$/i;
+  const UP_WORD = /^(?:rose|rise|rises|rising|grew|grow|grows|growing|growth|increased|increase|increases|increasing|jumped|jump|jumps|climbed|climb|climbs|surged|surge|surges|gained|gain|gains|improved|improve|improves|expanded|expand|expands|up|higher|beat|beats|topped|tops|exceeded|exceeds|record|added|adds|rallied|rally|rallies|advanced|advances|soared|soars)$/i;
+  const DOWN_WORD = /^(?:fell|fall|falls|falling|declined|decline|declines|declining|decreased|decrease|decreases|dropped|drop|drops|slipped|slips|slid|slide|slides|shrank|shrink|shrinks|shrunk|contracted|contracts|contraction|down|lower|missed|miss|misses|tumbled|tumbles|slumped|slumps|lost|loses|shed|sheds|sank|sinks|plunged|plunges|retreated|retreats)$/i;
   const FLAT_WORD = /^(?:unchanged|flat|steady|stable)$/i;
   const FLIP_WORD = /^(?:narrowed|narrowing|narrows|widened|widening|widens|eased|easing|eases|moderated|moderating|softened|softening|slowed|slowing|slows|deepened|deepening|accelerated|accelerating|decelerated|decelerating)$/i;
   const NEGATION = /^(?:not|no|never|without|failed|fail|fails|longer|cannot)$|n['’]t$/i;
   // The earlier value in a comparison: "up 14.2% from $422.6 million".
-  const PRIOR_BEFORE = /\b(?:from|compared (?:with|to)|versus|vs\.?|against)\s+(?:about\s+|approximately\s+|roughly\s+|around\s+|c\.\s?)?$/i;
+  // "from $4.8 billion", "versus 32.0%", "up from its previous range of $1.80 billion".
+  const PRIOR_BEFORE =
+    /\b(?:from|compared (?:with|to)|versus|vs\.?|against)\s+(?:(?:its|the|our|a)\s+)?(?:(?:previous|prior|earlier|original)\s+)?(?:(?:range|guidance|forecast|outlook|estimate|target)\s+(?:of\s+)?)?(?:about\s+|approximately\s+|roughly\s+|around\s+|c\.\s?)?$/i;
   // "(2025: €21.02 billion)", "(FY 2025/26: £3.1bn)": last year's figure in brackets.
   const PRIOR_YEAR_LABEL = /\(\s*(?:FY\s?)?(?:19|20)\d{2}(?:\/\d{2})?\s*:\s*$/i;
   // Words after a value that make it an earlier one: "$1.12 reported a year earlier", "32.0% in
@@ -236,7 +292,8 @@
     return found.length ? bestPeriod(found, { start: text.length }) : null;
   }
   // "H1 2026/27" and "H1 26/27" are the same period.
-  const periodKey = (p) => (p ? collapse(p.text).toLowerCase().replace(/\b(?:19|20)(\d{2})\/(\d{2})\b/g, "$1/$2") : "");
+  // ("third-quarter" and "third quarter" too.)
+  const periodKey = (p) => (p ? collapse(p.text).toLowerCase().replace(/\b(?:19|20)(\d{2})\/(\d{2})\b/g, "$1/$2").replace(/(?<=[a-z])-(?=[a-z])/g, " ") : "");
 
   function symbol(currency) {
     if (!currency) return "";
@@ -259,6 +316,9 @@
     if (f.type === "money" || f.type === "perShare") return formatMoney(v, f.currency, f.perShare, decimals);
     const sign = f.signed && v > 0 ? "+" : v < 0 ? "−" : "";
     const a = Math.abs(v);
+    // Counts a business reports read with separators and their unit: "486,000", "13.7 GWh".
+    if (f.type === "count" && f.measure) return `${sign}${a.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${f.measure}`;
+    if (f.type === "count") return `${sign}${a.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
     if (f.type === "percent") return `${sign}${a}%`;
     if (f.type === "basisPoints") return `${sign}${a} bps`;
     if (f.type === "percentagePoints") return `${sign}${a} pts`;
@@ -351,17 +411,35 @@
       priorPeriod: false,
       prior: null,
       kind: unit.kind,
+      measure: n.measure || null,
       signed: /^\+/.test(n.raw),
       _unit: unit,
       _n: n,
     };
   }
 
+  // Is the forecast in this sentence someone else's? The words before its first forecast word
+  // name analysts, economists, an industry, investors or the market.
+  const FORECAST_WORD = /\b(?:expects?|expected|expecting|forecasts?|forecasted|projects?|projected|predicts?|predicted|anticipates?|anticipated|guidance|outlook|sees)\b/i;
+  const OTHERS = /\b(?:analysts?|economists?|forecasters?|strategists?|industry|investors|traders|Wall Street|the Street|consensus|polled|survey|markets?)\b/i;
+  function othersForecast(text) {
+    const m = text.match(FORECAST_WORD);
+    return Boolean(m && OTHERS.test(text.slice(Math.max(0, m.index - 80), m.index)));
+  }
+
+  // "included a contribution of €49 million from the acquisitions": not the company's revenue.
+  const CONTRIBUTION = /\bcontribut(?:ion|ions|ed|es|ing)\b/i;
+  // "an average exchange rate of $1.13", "assumes a euro/dollar rate of 1.08": an assumption.
+  const ASSUMPTION_BEFORE =
+    /(?:\bassum(?:es|ed|ing|ptions?)\b[^.;]{0,50}|\bexchange rates?\b[^.;]{0,40}|\b(?:euro|eur|usd|dollar|sterling|gbp|yen)\s*\/\s*(?:dollar|usd|euro|eur|sterling|gbp|yen)\b[^.;]{0,30}|\boil prices?\b[^.;]{0,30})$/i;
+
   function sentenceFacts(unit, numbers, groups, ctx) {
     const text = unit.text;
     const ranges = clauses(text);
     const periods = numbers.filter(isPeriodNumber);
-    const isGuidance = Score.topicOf(text) === "guidance/outlook/forecast";
+    // Guidance is the company's own: a forecast by analysts, economists, the industry or the
+    // market isn't ("the tech industry is expected to spend $765bn").
+    const isGuidance = Score.topicOf(text) === "guidance/outlook/forecast" && !othersForecast(text);
     const facts = [];
     const tolerances = [];
     const shares = new Set(groups.map((g) => g.figure).filter((n) => n.type === "percent" && SHARE_AFTER.test(text.slice(n.end))));
@@ -422,6 +500,12 @@
       const isShare = shares.has(n) || (shares.size > 0 && n.type === "percent" && AVERAGE_BEFORE.test(before));
       let labelSource = "term";
       let term = isShare ? null : termBefore(text, cs, n.start);
+      // An operational count names itself ("delivered over 486,000 vehicles" is Deliveries).
+      if (n.operational) term = { label: n.operational, start: n.start, end: n.start, length: 0, operational: true };
+      // A market figure ("Shares of Nvidia jumped 4%", "S&P 500 futures added 0.7%") when its
+      // market term is nearer than any company metric in the clause.
+      const market = !n.operational && !isShare ? marketTermBefore(text, cs, n.start, n.type) : null;
+      if (market && (!term || market.end > term.end)) term = market;
       if (!term) {
         // A clause about the stock doesn't borrow an earlier clause's metric ("revenue
         // forecast fell short, yet the stock rose 5%").
@@ -446,23 +530,50 @@
       if (term && !qualifiers.some((q) => /^[A-Z]/.test(q) && !/^(?:GAAP|non-GAAP)$/.test(q)) && unit.heading) {
         const h = collapse(unit.heading);
         const titleCase = h.split(" ").every((w) => /^(?:and|&|of|the|for)$/.test(w) || /^[A-Z]/.test(w));
-        if (h.split(" ").length <= 4 && titleCase && !GENERIC_HEADING.test(h) && !/\d/.test(h)) qualifiers.push(h);
+        // Not a speaker or a person's title ("Ken Murphy, Chief Executive:").
+        const speaker = /[,:]/.test(h) || PERSON_TITLE.test(h);
+        if (h.split(" ").length <= 4 && titleCase && !speaker && !GENERIC_HEADING.test(h) && !/\d/.test(h)) qualifiers.push(h);
       }
 
       // Role.
-      const surprise = !isGuidance && (n.type === "percent" || n.type === "money" || n.type === "perShare") ? after.match(SURPRISE_AFTER) : null;
-      if (isGuidance) f.role = "guidance";
+      // A market move is never guidance, even in a sentence about guidance ("Shares were up 4%
+      // after a strong revenue guidance").
+      const guided = isGuidance && !(term && term.market);
+      const surprise = !guided && (n.type === "percent" || n.type === "money" || n.type === "perShare") ? after.match(SURPRISE_AFTER) : null;
+      if (guided) f.role = "guidance";
       else if (surprise) {
         f.role = "estimate";
         f.vsEstimate = /^(?:above|ahead|better)/i.test(surprise[1]) ? "above" : "below";
       } else if (ESTIMATE_SUBJECT.test(before) || ESTIMATE_DIRECT.test(before) || ESTIMATE_AFTER.test(after)) f.role = "estimate";
       else if (isChange(n, before, after)) f.role = "change";
+      // An assumption behind the outlook: off the card, in "Also caught".
+      const assumption = ASSUMPTION_BEFORE.test(text.slice(Math.max(cs, n.start - 90), n.start));
+      if (assumption) f.role = "assumption";
 
       // Label text.
-      const base = term ? term.label : null;
+      let base = term ? term.label : null;
+      if (assumption) base = /exchange|euro|eur\b|usd|dollar|sterling|gbp|yen/i.test(text.slice(Math.max(cs, n.start - 90), n.start)) ? "Exchange rate assumption" : "Assumption";
+      // A contribution to a metric isn't the metric: "Acquisition contribution", else a snippet.
+      else if (base && !(term && (term.market || term.operational)) && CONTRIBUTION.test(text.slice(term.end, n.start))) {
+        base = /\bacqui(?:sition|sitions|red)\b/i.test(text) ? "Acquisition contribution" : null;
+        qualifiers = [];
+        if (!base) labelSource = "fallback";
+      }
+      // "2x net debt to EBITDA": a leverage multiple, never EBITDA itself.
+      if (n.type === "multiple" && (base === "EBITDA" || /\bleverage\b/i.test(text.slice(cs, n.start + 40)))) {
+        base = "Leverage (net debt/EBITDA)";
+        qualifiers = [];
+      }
       f._base = base;
       f._loss = Boolean(term && /\b(?:loss|losses|deficit)\b/i.test(text.slice(term.start, term.end)));
-      if (base) {
+      if (term && (term.operational || term.market) && !assumption) {
+        f.label = base;
+        f.topic = term.market ? "market" : "operations";
+        qualifiers = [];
+      } else if (base && (assumption || /^(?:Acquisition contribution|Leverage \(net debt\/EBITDA\))$/.test(base))) {
+        f.label = base;
+        f.topic = base.startsWith("Leverage") ? "debt" : "other";
+      } else if (base) {
         f.label = labelFrom(qualifiers, base);
         f.topic = TOPIC_OF_LABEL[base] || "other";
       } else {
@@ -1114,6 +1225,10 @@
         (b[0].score ?? 0) - (a[0].score ?? 0) ||
         position.get(a[0]) - position.get(b[0])
     );
+    // Guidance always has a place in the main table: if ranking put the best guidance row
+    // below the visible rows, it takes the last visible slot. More guidance follows the ranking.
+    const guidance = groups.findIndex((list) => list[0].role === "guidance");
+    if (guidance >= VISIBLE_ROWS) groups.splice(VISIBLE_ROWS - 1, 0, ...groups.splice(guidance, 1));
     const rows = [];
     groups.forEach((list, i) => {
       list.forEach((f, j) => rows.push({ fact: f, primary: j === 0, visible: j === 0 && i < VISIBLE_ROWS }));

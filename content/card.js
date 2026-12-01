@@ -765,7 +765,11 @@
       return { value: Number(v.toPrecision(15)), format: `"+"${points};"−"${points};${points}`, text: String(shown || value) };
     }
     else if (unit === "multiple") pos = `${d}"x"`;
-    else pos = d; // counts show no thousands separator on the card either
+    else {
+      // Counts: with separators when the card shows them ("486,000"), and a unit ("13.7 GWh").
+      const unitWord = String(shown || "").match(/\s([A-Za-z]+)$/);
+      pos = `${/,/.test(String(shown || "")) ? "#,##" : ""}${d}${unitWord ? `" ${unitWord[1]}"` : ""}`;
+    }
     const plus = /^\+/.test(String(shown || "").trim()) ? '"+"' : "";
     const format = `${plus}${pos};"−"${pos};${pos}`;
     return { value: Number(v.toPrecision(15)), format, text: String(shown || value) };

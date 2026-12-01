@@ -254,7 +254,8 @@
     // ---- Junk is never a fact ----
     { units: ["Call (555) 014-7781 about the $2 million fund."], expect: [{ display: "$2M" }] },
     { units: ["© 2025 Apple Inc. All rights reserved."], expect: [] },
-    { units: ["The company has 4,000 employees in 12 countries."], expect: [] },
+    // (Headcount is an operational figure since step 19b part 2; "12 countries" isn't.)
+    { units: ["The company has 4,000 employees in 12 countries."], expect: [{ label: "Employees", display: "4,000", unit: "count", card: true }] },
 
     // ---- Fixes found on real pages ----
     {
@@ -1076,6 +1077,132 @@
       // The same figure in prose and in a reconciliation table: the prose copy stays on the card.
       units: ["GAAP operating income was $77.5 billion in Q3 FY27.", { row: ["GAAP operating income", "$77,512"], headers: [null, "Q3 FY27"], scale: "million", reconciliation: true }],
       expect: [{ label: "GAAP operating income", display: "$77.5B", card: true, reconciliation: false, sources: 2 }],
+    },
+    {
+      // "up from its previous range of": the old range is the new one's prior.
+      units: ["The company is raising its full-year 2026 revenue guidance to $1.86 billion to $1.88 billion, up from its previous range of $1.80 billion to $1.84 billion."],
+      expect: [
+        { label: "Guidance: Revenue", display: "$1.86B–$1.88B", role: "guidance", period: "full-year 2026", priorOf: "$1.80B–$1.84B in previous guidance", card: true },
+        { display: "$1.80B–$1.84B", priorPeriod: true, card: false },
+      ],
+    },
+    // ---- Step 19b part 2: market figures in news ----
+    {
+      units: ["Nasdaq-100 futures were up 1.4%, while S&P 500 futures added 0.7%."],
+      expect: [
+        { label: "Nasdaq 100 futures", display: "1.4%", direction: "up", sentiment: null, card: true },
+        { label: "S&P 500 futures", display: "0.7%", direction: "up", sentiment: null, card: true },
+      ],
+    },
+    {
+      units: ["Shares of Nvidia jumped 4% in extended trading after the results."],
+      expect: [{ label: "Nvidia shares", display: "4%", role: "change", direction: "up", card: true }],
+    },
+    {
+      // A share move in a sentence about guidance is still a share move.
+      units: ["Shares of Nvidia were last up more than 4% on the back of a strong revenue guidance."],
+      expect: [{ label: "Nvidia shares", display: "4%", role: "change" }],
+    },
+    {
+      units: ["The stock tumbled 6% on Tuesday, while the Kospi slumped 2.1%."],
+      expect: [
+        { label: "Shares", display: "6%", direction: "down" },
+        { label: "Kospi", display: "2.1%", direction: "down" },
+      ],
+    },
+    {
+      units: ["The 10-year Treasury yield rose 8 basis points to 4.6%."],
+      expect: [
+        { label: "10-year Treasury yield", display: "8 bps", role: "change" },
+        { label: "10-year Treasury yield", display: "4.6%", direction: "up" },
+      ],
+    },
+    {
+      units: ["The IPO price will be between $70 and $78 a share, giving the company a valuation of $350 billion."],
+      expect: [
+        { label: "IPO price", display: "$70.00–$78.00", card: true },
+        { label: "Valuation", display: "$350B", card: true },
+      ],
+    },
+    {
+      // A company metric nearer the figure wins over a market word earlier in the sentence.
+      units: ["Nvidia shares rose after revenue climbed 56% to $46.7 billion in Q2 FY26."],
+      expect: [
+        { label: "Revenue", display: "56%" },
+        { label: "Revenue", display: "$46.7B" },
+      ],
+    },
+    {
+      // Money next to "shares" isn't a price.
+      units: ["The company repurchased 1.1 million shares for $48.5 million in Q3 2026."],
+      expect: [{ display: "$48.5M", labelConfidence: "low" }],
+    },
+
+    {
+      // "third-quarter" and "third quarter" are the same period: one fact, two sources.
+      units: ["Shares of Nvidia rose 4% after its third-quarter results.", "Shares of Nvidia rose 4% after third quarter results."],
+      expect: [{ label: "Nvidia shares", display: "4%", sources: 2 }],
+    },
+    // ---- Step 19b part 2: operational figures ----
+    {
+      units: ["In the third quarter, we produced over 464,000 vehicles, delivered over 486,000 vehicles and deployed 13.7 GWh of energy storage products."],
+      expect: [
+        { label: "Production", display: "464,000", unit: "count", period: "third quarter", card: true },
+        { label: "Deliveries", display: "486,000", unit: "count", card: true },
+        { label: "Energy storage", display: "13.7 GWh", unit: "count", card: true },
+      ],
+    },
+    {
+      units: ["We added 2.1 million subscribers and opened 12 new stores in Q3 2026."],
+      expect: [
+        { label: "Subscribers added", display: "2,100,000" },
+        { label: "Stores opened", display: "12" },
+      ],
+    },
+
+    // ---- Step 19b part 2: roles ----
+    {
+      // An industry forecast isn't the company's guidance.
+      units: ["This year, the tech industry is expected to spend a combined $765bn on AI infrastructure."],
+      context: Q3,
+      expect: [{ display: "$765B", role: "level" }],
+    },
+    {
+      units: ["Economists expect GDP growth of 2.1% in 2027."],
+      expect: [{ display: "2.1%", role: "estimate" }],
+    },
+    {
+      // The company's own outlook still is.
+      units: ["Revenue is expected to be $5.0 billion in Q4 2026."],
+      expect: [{ label: "Guidance: Revenue", display: "$5.0B", role: "guidance" }],
+    },
+    {
+      units: ["Total revenue in the third quarter included a contribution of €49 million from the acquisitions of two software firms."],
+      expect: [{ label: "Acquisition contribution", display: "€49M" }],
+    },
+    {
+      units: ["Our 2026 outlook assumes a euro/dollar rate of 1.08 and an average exchange rate of $1.13 to the euro."],
+      expect: [{ label: "Exchange rate assumption", role: "assumption", card: false }],
+    },
+    {
+      units: ["The outlook is based on an average exchange rate of US$1.13 per euro for 2026."],
+      expect: [{ label: "Exchange rate assumption", display: "$1.13", role: "assumption", card: false }],
+    },
+
+    // ---- Step 19b part 2: quirks ----
+    {
+      units: ["Net debt to EBITDA was 2x at the end of H1 26/27."],
+      expect: [{ label: "Leverage (net debt/EBITDA)", display: "2x", unit: "multiple" }],
+    },
+    {
+      units: ["Leverage was 1.9x net debt to EBITDA in H1 26/27."],
+      expect: [{ label: "Leverage (net debt/EBITDA)", display: "1.9x" }],
+    },
+    {
+      // A speaker's name above a quote isn't a qualifier.
+      units: [{ text: "Online revenue grew to £500 million in the half.", heading: "Ken Murphy, Chief Executive:" }],
+      context: Q3,
+      expect: [{ label: "Online revenue", display: "£500M" }],
     },
     // ---- Step 19b: UK column headers, split fiscal years, change columns ----
     {

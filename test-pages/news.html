@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Markets slip as chip stocks wobble | Pond Street Markets</title>
+  <style>
+    body { margin: 0; font-family: Georgia, "Times New Roman", serif; color: #222; background: #f4f6f8; line-height: 1.6; }
+    .masthead { background: #1b2a3a; color: #fff; padding: 14px 20px; font-family: Arial, sans-serif; font-weight: 700; }
+    .page { max-width: 820px; margin: 0 auto; padding: 24px 20px 60px; background: #fff; }
+    h1 { font-size: 28px; line-height: 1.25; }
+    .chart { margin: 12px 0; font-family: Arial, sans-serif; font-size: 11px; color: #555; }
+    .chart svg { display: block; width: 100%; height: 120px; }
+    .quote-chip { display: inline-block; padding: 0 4px; border: 1px solid #ccd; border-radius: 4px; font-family: Arial, sans-serif; font-size: 12px; }
+    .quote-chip p { display: inline; margin: 0 2px; }
+  </style>
+</head>
+<body>
+  <!-- A fictional market report, for the news wording and extraction fixes (step 19b part 2):
+       market figures (indexes, futures, shares, yields, an IPO price range), an industry
+       forecast that isn't guidance, a paywall wrapper with the lead paragraphs outside it, a
+       chart's axis labels and inline quote chips. Every name and figure is made up. -->
+  <div class="masthead">Pond Street Markets</div>
+  <div class="layout">
+    <section class="page" id="story">
+      <h1>Markets slip as chip stocks wobble</h1>
+      <p id="lead">The S&amp;P 500 fell 1.2% on Tuesday and the Nasdaq slumped 1.8%, its worst day in a month.</p>
+      <p id="lead2">Shares of Reedline Systems tumbled 7% after the chipmaker cut its forecast for the year.</p>
+      <div class="chart highcharts-container" id="chart">
+        <svg viewBox="0 0 400 120" role="img" aria-label="S&amp;P 500 over a month">
+          <polyline points="0,40 100,60 200,50 300,90 400,100" fill="none" stroke="#1b2a3a"></polyline>
+        </svg>
+        <div class="axis-labels">2026 Nov. 6000 6250 6500 6750 7000 7250 S&amp;P 500 Close Price</div>
+      </div>
+      <div class="paywall" id="paywalled">
+        <p id="yield">The 10-year Treasury yield rose 6 basis points to 4.6%, and S&amp;P 500 futures added 0.3% in early
+          trading on Wednesday as traders looked ahead to the next round of inflation figures.</p>
+        <p id="ipo">Marshwater's prospectus says the initial public offering (IPO) price will be between $70 and $78 a share,
+          giving the company a valuation of $35 billion when it lists next month.</p>
+        <p id="industry">This year, the pond-tech industry is expected to spend a combined $76 billion on new filtration
+          plants, according to estimates gathered by one research group.</p>
+        <p id="chips">Both indexes ended lower as investors weighed the latest round of chip results and what they
+          mean for spending next year, with most of the selling in the final hour of trading.</p>
+        <div class="quote-strip" id="quotes">
+          <a class="quote-chip" href="#"><p class="ticker">SP500</p><p class="chiclet-change">-1.20%</p></a>
+          <a class="quote-chip" href="#"><p class="ticker">COMP</p><p class="chiclet-change">-1.80%</p></a>
+        </div>
+        <p id="rest">Analysts said the selloff looked orderly so far, with trading volumes close to their average for the
+          month and few signs of forced selling among the largest funds that track the main indexes.</p>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

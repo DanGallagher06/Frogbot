@@ -41,7 +41,7 @@ The stat card has two downloads with the same rows and columns:
 | 9 | `currency` | ISO 4217 code for money and per-share figures. | `USD` | Yes (not money) |
 | 10 | `low` | The low end of a range ("$505 million to $525 million"), as a plain number. | `505000000` | Yes (not a range) |
 | 11 | `high` | The high end of a range, as a plain number. | `525000000` | Yes (not a range) |
-| 12 | `role` | What kind of figure it is: `level` (an amount for a period), `change` (a rise or fall, shown standalone), `guidance` (the company's own forecast) or `estimate` (analysts' or consensus figures). | `level` | No |
+| 12 | `role` | What kind of figure it is: `level` (an amount for a period), `change` (a rise or fall, shown standalone), `guidance` (the company's own forecast), `estimate` (analysts' or consensus figures) or `assumption` (an outlook's assumption, such as an exchange rate). | `level` | No |
 | 13 | `period` | The period as the page writes it. | `Q2 FY26` | Yes |
 | 14 | `period_end_date` | The last day of the period, as `YYYY-MM-DD`, when the page states it ("quarter ended July 27, 2025", "Three Months Ended July 27, 2025"). | `2025-07-27` | Yes |
 | 15 | `period_inferred` | `true` when the period wasn't stated near the figure and was taken from the page's most common period; else `false`. | `false` | No |
@@ -78,7 +78,7 @@ one sheet, "Frogbot", with the same rows as the CSV, in the same order.
   | basis_points | 40 | 40 bps |
   | percentage_points | 1.4 | +1.4 pts (always signed: points are a change) |
   | multiple | 2.5 | 2.5x |
-  | count | 1250 | 1250 |
+  | count | 486000 | 486,000 (and "13.7 GWh" for energy) |
 
   The number of decimal places follows the card ("$54.0B" keeps its decimal), a fall shows the
   card's "−" sign, and a signed change ("+19.1%") keeps its "+". A guidance tolerance ("±2%") is

@@ -20,7 +20,7 @@
 
   const MAX_SENTENCES = 4;
   const VERB = { up: "rose", down: "fell" };
-  const PLURAL = /(?:earnings|sales|expenses|margins|revenues|dividends|buybacks|repurchases)$/i;
+  const PLURAL = /(?:earnings|sales|expenses|margins|revenues|dividends|buybacks|repurchases|deliveries|vehicles|units|subscribers|users|customers|stores|employees|members|accounts|shipments|hires|added|opened|sold)$/i;
   const WHEN = new Set(["period", "date", "year"]);
   // Comparisons, not periods: "year over year", "Y/Y", "sequentially".
   const COMPARISON = /over|on[\s-]year|sequential|yoy|qoq|[yq]\/[yq]/i;

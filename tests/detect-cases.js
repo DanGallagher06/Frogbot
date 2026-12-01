@@ -251,6 +251,12 @@
     { source: "nvidia", text: "Revenue is expected to be $54.0 billion, plus or minus 2%.", expected: [money("$54.0 billion", 54000000000), pct("2%", 2)] },
     { source: "nvidia", text: "GAAP and non-GAAP gross margins are expected to be 73.3% and 73.5%, respectively, plus or minus 50 basis points.", expected: [pct("73.3%", 73.3), pct("73.5%", 73.5), bps("50 basis points", 50)] },
     { source: "nvidia", text: "Q2 Fiscal 2026 Summary", expected: [period("Q2 Fiscal 2026", { value: 2026 })] },
+    // ---- Step 19b part 2: a tolerance in basis points keeps its ± (as "±2%" does) ----
+    { source: "synthetic", text: "Gross margin of 73.3% ±50 bps.", expected: [pct("73.3%", 73.3), bps("±50 bps", 50)] },
+    // ---- Step 19b part 2: a price range whose per-share words follow only its second end ----
+    { source: "synthetic", text: "The IPO price will be between $70 and $78 a share.", expected: [eps("$70 and $78 a share", 74, { low: 70, high: 78 })] },
+    { source: "synthetic", text: "Shares are offered at $70 to $78.00 a share.", expected: [eps("$70 to $78.00 a share", 74, { low: 70, high: 78 })] },
+    { source: "synthetic", text: "The range was between $70.00 and $78.", expected: [money("$70.00 and $78", 74, { low: 70, high: 78 })] },
     // ---- Step 19b: split fiscal years, weeks to a date, percentage points, conversions ----
     { source: "synthetic", text: "Sales in 2026/27 rose.", expected: [period("2026/27", { value: 2027 })] },
     { source: "synthetic", text: "H1 26/27", expected: [period("H1 26/27", { value: 2027 })] },

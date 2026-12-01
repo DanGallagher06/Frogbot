@@ -9,6 +9,7 @@ several companies and so gets none).
     python tests/browser/test_facts_pages.py [--skip-live] [--quiet]
 """
 
+import json
 import sys
 
 from common import PAGES, ROOT, available, finish, info, label, make_driver, open_page, report
@@ -95,6 +96,55 @@ def tables_page_checks():
     report("tables page: the same revenue in prose and table is one card row", r["card"].count("Revenue £2.4B") == 1, str(r["card"]))
 
 
+# The news page (step 19b part 2): what's extracted, and the market figures.
+NEWS = r"""
+const container = FrogbotExtract.findMainContainer();
+const blocks = FrogbotExtract.getBlocks(container);
+const units = FrogbotExtract.buildUnits(blocks, FrogbotScore);
+const facts = FrogbotFacts.buildFacts(units.map(u => ({ units: [u] })), blocks, { page: FrogbotExtract.pageInfo() });
+const { rows } = FrogbotFacts.cardRows(facts);
+const inBlocks = (id) => blocks.some(b => document.getElementById(id).contains(b.element) || b.element.contains(document.getElementById(id)));
+return { container: container.id, lead: inBlocks('lead') && inBlocks('lead2'), chart: inBlocks('chart'), quotes: inBlocks('quotes'),
+  facts: facts.map(f => ({ label: f.label, display: f.display, role: f.role, direction: f.direction, sentiment: f.sentiment, card: f.showOnCard })),
+  card: rows.filter(r => r.visible).map(r => r.fact.label) };
+"""
+# Guidance's card slot: nine company metrics outrank it, yet it keeps a visible row.
+GUIDANCE_SLOT = r"""
+const base = { role: 'level', showOnCard: true, labelConfidence: 'high', periodConfidence: 'high', period: { text: 'Q3 2026' }, qualifiers: [] };
+const metrics = [['Revenue', 'revenue/sales'], ['Gross profit', 'gross profit'], ['Operating income', 'operating income'], ['EBITDA', 'EBIT/EBITDA'],
+  ['Net income', 'net income'], ['EPS', 'EPS/per share'], ['Gross margin', 'margin'], ['Free cash flow', 'cash flow'], ['Net debt', 'debt']];
+const facts = metrics.map(([label, topic], i) => ({ ...base, id: 'f' + i, label, topic }));
+facts.push({ ...base, id: 'g1', label: 'Guidance: Revenue', role: 'guidance', topic: 'guidance/outlook/forecast', period: { text: 'Q4 2026' } });
+facts.push({ ...base, id: 'g2', label: 'Guidance: Gross margin', role: 'guidance', topic: 'guidance/outlook/forecast', period: { text: 'Q4 2026' } });
+return FrogbotFacts.cardRows(facts).rows.filter(r => r.visible).map(r => r.fact.label);
+"""
+
+
+def news_page_checks():
+    if not available("news-page"):
+        return
+    d = make_driver()
+    try:
+        open_page(d, "news-page")
+        d.execute_script(LIB)
+        r = d.execute_script(NEWS)
+        slot = d.execute_script(GUIDANCE_SLOT)
+    finally:
+        d.quit()
+    facts = r["facts"]
+    find = lambda **kw: [f for f in facts if all(f.get(k) == v for k, v in kw.items())]
+    report("news page: a paywall wrapper widens to its section, so the lead paragraphs are read", r["container"] == "story" and r["lead"], str(r["container"]))
+    report("news page: chart axis labels and quote chips are skipped", not r["chart"] and not r["quotes"], json.dumps({k: r[k] for k in ("chart", "quotes")}))
+    report("news page: index, share, futures and yield moves are labelled, with direction and no sentiment",
+           bool(find(label="S&P 500", display="1.2%", direction="down", card=True)) and bool(find(label="Nasdaq", direction="down"))
+           and bool(find(label="Reedline Systems shares", display="7%", direction="down")) and bool(find(label="S&P 500 futures", direction="up"))
+           and bool(find(label="10-year Treasury yield", display="4.6%")) and all(f["sentiment"] is None for f in facts), str(facts[:6]))
+    report("news page: 'between $70 and $78 a share' is one IPO price range; the valuation is labelled",
+           bool(find(label="IPO price", display="$70.00–$78.00")) and bool(find(label="Valuation", display="$35B")), str(find(card=True)))
+    report("news page: an industry forecast isn't guidance", not any(f["role"] == "guidance" for f in facts), str([f for f in facts if "76" in f["display"]]))
+    report("guidance keeps a slot in the main table when nine metrics outrank it", len(slot) == 7 and slot[-1] == "Guidance: Revenue", str(slot))
+
+
 def main():
     quiet = "--quiet" in sys.argv
     for name in NAMES:
@@ -133,6 +183,7 @@ def main():
             names = {(f["company"], f["ticker"]) for f in facts}
             report(f"{label(name)}: every fact inherits the page's company", names == {(page["company"], page["ticker"])}, str(names))
     tables_page_checks()
+    news_page_checks()
     finish()
 
 

@@ -168,9 +168,9 @@ so it's tested on its own against hand-written cases:
 
 | Suite | File | Cases |
 | --- | --- | --- |
-| Number detection and sentence splitting | `tests/detect-cases.js` | 224 |
-| Scoring and target picking | `tests/score-cases.js` | 92 |
-| Fact records (labels, periods, direction, company, dates) | `tests/facts-cases.js` | 201 |
+| Number detection and sentence splitting | `tests/detect-cases.js` | 228 |
+| Scoring and target picking | `tests/score-cases.js` | 95 |
+| Fact records (labels, periods, direction, company, dates) | `tests/facts-cases.js` | 222 |
 | Summary and number checker | `tests/summary-cases.js` | 56 |
 | Held-out set | `tests/holdout-cases.js` | none yet |
 
@@ -262,6 +262,11 @@ Held-out accuracy: to be measured.
     above the figures) and reconciliation tables kept off the card; the card lifted above cookie
     bars; company names from titles, legal names and investor-relations sites; currency
     conversions; percentage points
+  - Step 19b, part 2: guidance always keeps a place (picked, and on the card); market figures
+    in news (indexes, futures, share moves, yields, IPO prices, valuations); MarketWatch-style
+    paywall wrappers, charts and quote chips; operational figures (deliveries, subscribers,
+    GWh); guidance only from the company itself; acquisition contributions and exchange-rate
+    assumptions; leverage multiples; no speakers' names as qualifiers
   - Step 18 (version 0.3.0): the first-run experience: a welcome page on first install, a
     built-in demo page, the Alt+Shift+F shortcut, a tidier popup, and an options page for the
     developer setting
@@ -427,6 +432,10 @@ the runner skips them, so it reports "No held-out cases yet" until real ones are
   units note on the line above a table, a reconciliation table whose headings sit in a table of
   their own above it, earlier values and raised guidance in prose, a currency conversion,
   percentage points, a legal company name, and a cookie bar along the bottom of the window.
+- `test-pages/news.html`: a made-up market report for the step 19b part 2 fixes: index, futures,
+  share and yield moves, an IPO price range and a valuation, an industry forecast that isn't
+  guidance, a paywall wrapper with the lead paragraphs outside it, a chart's axis labels and a
+  strip of quote chips.
 
 ### Debug view
 
@@ -539,6 +548,22 @@ the figure (`value`, or `low`/`high` for a range, `type`, `currency`, `scale`, a
 - **periodEnd**: the period's last day (`YYYY-MM-DD`) when the page states it: a date in the
   period itself ("Three Months Ended July 27, 2025"), or a "second quarter ended July 27, 2025"
   phrase for the same quarter (and year, or fiscal year from the same sentence or the title).
+- **Market figures** (news): an index ("S&P 500", "Nasdaq", "FTSE 100", "Kospi"…), index
+  futures ("S&P 500 futures"), a company's shares ("Shares of Nvidia jumped 4%" is "Nvidia
+  shares"), bond yields ("10-year Treasury yield"), an IPO price and a valuation, when no company
+  metric is nearer the figure. They're levels or changes like any other figure, never guidance,
+  with no sentiment, and they rank after company metrics on the card.
+- **Operational figures**: a count a business reports, next to the thing it counts: "delivered
+  over 486,000 vehicles" (Deliveries), "produced" (Production), "2.1 million subscribers",
+  "opened 12 new stores" (Stores opened), employees, and energy in GWh/MWh ("13.7 GWh of energy
+  storage"). Unit `count`, shown with separators ("486,000"). They score modestly, enough for a
+  deliveries release to catch them, not enough to outrank a results line.
+- **Roles**: guidance is the company's own outlook; a forecast by analysts, economists, an
+  industry or the market isn't, and a share move never is. "A contribution of €49 million from
+  the acquisitions" is an "Acquisition contribution", not revenue. An outlook's assumptions ("an
+  average exchange rate of $1.13 per euro") have the role `assumption`: off the card, in "Also
+  caught". "2x net debt to EBITDA" is "Leverage (net debt/EBITDA)", never EBITDA. A speaker's
+  name above a quote ("Ken Murphy, Chief Executive:") is never a qualifier.
 - **sources**: every place the figure was caught. The same figure with the same label, period
   and qualifiers is merged into one record (money within 0.5%, percentages exactly), keeping the
   most confident copy. Different qualifiers (GAAP vs non-GAAP) are never merged.
@@ -578,7 +603,8 @@ Money displays keep the page's decimal places when the unit matches ("$54.0 bill
   score; its other rows only appear under "Show all". Metrics go by importance: revenue, gross
   profit, operating income, EBITDA (and EBIT), net income, EPS, margins, cash flow and debt,
   then guidance, then segment figures, then everything else; within that, levels come before
-  standalone changes.
+  standalone changes. Guidance always has a visible row: if ranking would put the best guidance
+  row below the top 7, it takes the 7th place.
 - **Subtitle**: the page's company and ticker under the title ("NVIDIA (NVDA)"), when known.
 - **Columns**: Metric, Figure (with a dot in its highlight colour), Change (arrow plus the
   linked change; a tooltip gives the earlier column it's compared with, "vs $176.2M in

@@ -1,0 +1,32 @@
+[
+  {
+    "index": 0,
+    "score": 5,
+    "kind": "sentence",
+    "text": "The S&P 500 fell 1.2% on Tuesday and the Nasdaq slumped 1.8%, its worst day in a"
+  },
+  {
+    "index": 1,
+    "score": 7,
+    "kind": "sentence",
+    "text": "Shares of Reedline Systems tumbled 7% after the chipmaker cut its forecast for t"
+  },
+  {
+    "index": 2,
+    "score": 5,
+    "kind": "sentence",
+    "text": "The 10-year Treasury yield rose 6 basis points to 4.6%, and S&P 500 futures adde"
+  },
+  {
+    "index": 3,
+    "score": 8,
+    "kind": "sentence",
+    "text": "Marshwater's prospectus says the initial public offering (IPO) price will be bet"
+  },
+  {
+    "index": 4,
+    "score": 7,
+    "kind": "sentence",
+    "text": "This year, the pond-tech industry is expected to spend a combined $76 billion on"
+  }
+]

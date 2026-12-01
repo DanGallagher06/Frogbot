@@ -18,6 +18,7 @@
     comparison: 1, // versus, compared with, from X to Y, year-over-year, consensus...
     context: 1, // bold, under a heading containing a number, or a table row without column headers
     multiple: 1, // a valuation multiple
+    operational: 4, // a count a business reports: deliveries, subscribers, GWh deployed
     onlyCounts: -2, // only counts/years and no money, percent or per-share figure
     onlyJunk: -4, // numbers, but all of them junk (phones, copyright years...)
     rambling: -1, // over RAMBLING_WORDS words
@@ -46,6 +47,8 @@
     ],
   };
   const MIN_SCORE = 5;
+  const GUIDANCE_TOPIC = "guidance/outlook/forecast";
+  const GUIDANCE_PICKS = 2; // guidance units always picked when there are any to pick
   const RECENCY_DATED_YEARS = 5;
   const RECENCY_OLD_YEARS = 10;
   const CHANGE_WINDOW = 4;
@@ -518,7 +521,7 @@
     {
       when: /basis|bps?\b/,
       re: new RegExp(
-        String.raw`(?<![\w.,])(?<sign>[+\-−])?(?<n1>${NUM})${NUM_END}(?:${DASH}(?<n2>${NUM})${NUM_END})?` +
+        String.raw`(?<![\w.,])(?<sign>[+\-−±])?(?<n1>${NUM})${NUM_END}(?:${DASH}(?<n2>${NUM})${NUM_END})?` +
           String.raw`\s?(?:basis[\s-]points?|bps|bp)\b`,
         "g"
       ),
@@ -603,7 +606,9 @@
   function joinable(a, b, text) {
     if (a.junk || b.junk || a.low !== null || b.low !== null) return null;
     if (!RANGEABLE.has(a.type) || !RANGEABLE.has(b.type)) return null;
-    if (a.type !== b.type && a.type !== "count") return null;
+    // "between $70 and $78 a share": the per-share words only follow the second amount.
+    const perShareEnd = a.type === "money" && b.type === "perShare" && !a.scale && a.currency === b.currency;
+    if (a.type !== b.type && a.type !== "count" && !perShareEnd) return null;
     const sep = text.slice(a.end, b.start);
     const before = text.slice(Math.max(0, a.start - 12), a.start);
     if (sep === "" && /^[-–—]/.test(b.raw)) return "dash"; // "8%-10%": the dash was read as a sign
@@ -623,7 +628,7 @@
       ...b,
       raw: text.slice(a.start, b.end),
       start: a.start,
-      type: a.type === "count" ? b.type : a.type,
+      type: a.type === "count" || b.type === "perShare" ? b.type : a.type,
       currency: a.currency || b.currency,
       scale: b.scale || a.scale,
       low,
@@ -632,6 +637,21 @@
       isNegative: high < 0,
     };
   }
+
+  // Things a business counts, right after the number ("486,000 vehicles", "3 new stores"),
+  // and the verb before it that names the figure ("delivered" -> "Deliveries").
+  const OPERATIONAL_NOUN =
+    /^\s*(?:(?:new|net|paid|active|monthly|daily|electric|retail|total)\s+){0,2}(vehicles|cars|deliveries|units|subscribers|users|customers|stores|employees|members|accounts|subscriptions)\b/i;
+  const OPERATIONAL_VERB = /\b(delivered|produced|shipped|sold|added|opened|hired)\s+(?:(?:over|about|approximately|nearly|almost|more than|a record|roughly|around|some)\s+)*$/i;
+  const OPERATIONAL_LABEL = {
+    delivered: () => "Deliveries",
+    produced: () => "Production",
+    shipped: () => "Shipments",
+    sold: (name) => `${name} sold`,
+    added: (name) => `${name} added`,
+    opened: (name) => `${name} opened`,
+    hired: () => "Hires",
+  };
 
   // Per-share phrases. An unscaled dollar amount is per share only when one of these comes
   // shortly before it in the same clause ("EPS rose to $1.42"), not just anywhere earlier.
@@ -658,12 +678,13 @@
     ("rose rise rises risen rising fell fall falls fallen falling grew grow grows growing " +
       "increased increase increases decreased decrease decreases declined decline declines " +
       "jumped jump jumps slipped slip slips up down beat beats missed miss misses topped tops " +
-      "exceeded exceeds improved improves widened widens narrowed narrows from to").split(" ")
+      "exceeded exceeds improved improves widened widens narrowed narrows from to " +
+      "surged soared tumbled slumped rallied plunged sank slid gained lost").split(" ")
   );
   const CHANGE_TEST = new RegExp(`\\b(?:${[...CHANGE_WORDS].join("|")})\\b`, "i");
   const wordCount = (text) => (text.match(/\S+/g) || []).length;
   const FINANCE_TERM =
-    /\b(?:revenues?|sales|profits?|net income|operating income|EBITDA|EBIT|margins?|EPS|earnings|guidance|outlook|forecasts?|cash flow|debt|net cash|dividends?|buybacks?|repurchases?|growth|estimates?|consensus)\b/i;
+    /\b(?:revenues?|sales|profits?|net income|operating income|EBITDA|EBIT|margins?|EPS|earnings|guidance|outlook|forecasts?|cash flow|debt|net cash|dividends?|buybacks?|repurchases?|growth|estimates?|consensus|IPO|initial public offering|valuation|market cap(?:itali[sz]ation)?)\b/i;
   const COMPARISON =
     /\b(?:versus|vs\.?|compared (?:with|to)|year[\s-](?:over|on)[\s-]year|(?:above|below|ahead of|short of|in line with) (?:expectations|estimates|forecasts|consensus)|consensus|a year (?:ago|earlier)|prior[\s-]year)\b|\bfrom\b[^.;]{1,60}?\bto\b/i;
   // Types that count as "a figure" for change words and the only-counts penalty.
@@ -729,6 +750,8 @@
       add("context", context.bold ? "bold" : context.underNumberHeading ? "under number heading" : "in table");
     }
     if (has("multiple")) add("multiple", "multiple");
+    const operational = real.some((n) => n.operational);
+    if (operational) add("operational", "operational figure");
 
     // Recency: compared with the page's newest year (capped at the current year; see
     // pageYear), not today's date, so older articles aren't penalised for their age. Skipped
@@ -741,7 +764,7 @@
     }
 
     if (numbers.length && !real.length) add("onlyJunk", "only junk");
-    else if (real.length && !real.some((n) => KEY_TYPES.has(n.type)) && has("count", "year")) {
+    else if (real.length && !operational && !real.some((n) => KEY_TYPES.has(n.type)) && has("count", "year")) {
       add("onlyCounts", "only counts/years");
     }
     if (wordCount(text) > RAMBLING_WORDS) add("rambling", "over 60 words");
@@ -920,6 +943,29 @@
       perBlock.set(unit.group, (perBlock.get(unit.group) || 0) + 1);
       if (unit.table != null) perTable.set(unit.table, (perTable.get(unit.table) || 0) + 1);
     }
+    // The company's outlook isn't crowded out: up to GUIDANCE_PICKS guidance units are picked,
+    // beyond the usual number if need be (so nothing already picked is dropped for them).
+    // A figure only in a reconciliation table doesn't count as covered (it never reaches the
+    // card), and an outlook's assumptions ("an average exchange rate of $1.13") aren't guidance.
+    let room = GUIDANCE_PICKS - chosen.filter((u) => u.topic === GUIDANCE_TOPIC).length;
+    const covered = chosen.filter((u) => !u.tableReconciliation).flatMap((u) => keyFigures(u.numbers || []));
+    // (By the units' own scores: the variety penalty only applied to those already revisited.)
+    for (const entry of queue.slice().sort((a, b) => rankOrder(a.unit, b.unit))) {
+      if (room <= 0) break;
+      const { unit } = entry;
+      if (entry.topic !== GUIDANCE_TOPIC || unit.score < MIN_SCORE || chosen.includes(unit)) continue;
+      if ((perBlock.get(unit.group) || 0) >= MAX_PER_BLOCK) continue;
+      if (/\b(?:assum\w*|exchange rates?)\b/i.test(unit.text)) continue;
+      const main = mainFigure(keyFigures(unit.numbers || []));
+      if (main && covered.some((f) => sameFigure(main, f))) continue;
+      unit.finalScore = unit.score;
+      unit.reasons = [...(unit.reasons || []).filter((r) => !r.startsWith("topic already covered")), "guidance kept on the card"];
+      chosen.push(unit);
+      seen.push(...keyFigures(unit.numbers || []));
+      covered.push(...keyFigures(unit.numbers || []));
+      perBlock.set(unit.group, (perBlock.get(unit.group) || 0) + 1);
+      room -= 1;
+    }
     for (const entry of queue) if (entry.penalised) entry.unit.finalScore = entry.unit.score + WEIGHTS.duplicate;
     return chosen.sort((a, b) => a.order - b.order);
   }
@@ -968,7 +1014,7 @@
   function figureGroups(numbers, text) {
     const real = numbers.filter((n) => !n.junk);
     const groups = real
-      .filter((n) => HIGHLIGHT_TYPES.has(n.type))
+      .filter((n) => HIGHLIGHT_TYPES.has(n.type) || n.operational)
       .map((figure) => ({ figure, extras: [] }));
     for (const n of real) {
       // Comparison markers ("year over year", "sequentially") are typed period but aren't dates.
@@ -1096,6 +1142,29 @@
       m.isNegative = false;
       if (typeof m.value === "number") m.value = Math.abs(m.value);
     });
+
+    // Operational figures: a count of things a business reports ("delivered over 486,000
+    // vehicles", "2.1 million subscribers", "13.7 GWh of energy storage"). They stay counts,
+    // with a label in `operational` (and the unit in `measure` for energy).
+    for (const m of merged) {
+      if (m.junk || m.type !== "count") continue;
+      const after = text.slice(m.end, m.end + 60);
+      const before = text.slice(Math.max(0, m.start - 40), m.start);
+      const energy = after.match(/^\s?(GWh|MWh|TWh|GW|MW)\b/);
+      if (energy) {
+        m.measure = energy[1];
+        m.end += energy[0].length;
+        m.raw = text.slice(m.start, m.end);
+        m.operational = /^[^.;]{0,25}\bstorage\b/i.test(text.slice(m.end, m.end + 40)) ? "Energy storage" : "Energy";
+        continue;
+      }
+      const noun = after.match(OPERATIONAL_NOUN);
+      if (!noun) continue;
+      const verb = before.match(OPERATIONAL_VERB);
+      const thing = noun[1].toLowerCase();
+      const name = thing.charAt(0).toUpperCase() + thing.slice(1);
+      m.operational = verb ? OPERATIONAL_LABEL[verb[1].toLowerCase()](name) : name;
+    }
 
     // Per-share figures tied to a phrase just before them ("EPS of $1.42"), and "negative $5m".
     let sentences = null;

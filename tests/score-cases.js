@@ -108,6 +108,33 @@
       expect: [0, 1, 2],
     },
     {
+      // Guidance isn't crowded out: four targets are wanted and four stronger rows take them,
+      // but the company's outlook is still picked, as an extra pick (up to two guidance units).
+      kind: "picks",
+      units: [
+        row("Revenue | $12.4B | $11.5B | +8%", ["Q3 2026", "Q3 2025", "Change"]),
+        row("Net income | $2.1B | $1.8B | +17%", ["Q3 2026", "Q3 2025", "Change"]),
+        row("Operating income | $3.0B | $2.6B | +15%", ["Q3 2026", "Q3 2025", "Change"]),
+        row("Gross profit | $5.0B | $4.6B | +9%", ["Q3 2026", "Q3 2025", "Change"]),
+        "Gross margin is expected to be 71% to 72% in the fourth quarter.",
+      ],
+      totalWords: 300,
+      expect: [0, 1, 2, 3, 4],
+    },
+    {
+      // An operational figure passes on its own ("delivered over 486,000 vehicles")...
+      kind: "picks",
+      units: ["In the third quarter, we delivered over 486,000 vehicles and deployed 13.7 GWh of energy storage."],
+      totalWords: 300,
+      expect: [0],
+    },
+    {
+      // ... but doesn't outrank a results line.
+      kind: "beats",
+      a: "Revenue rose 8% to $12.4 billion in Q3 2026.",
+      b: "In the third quarter, we delivered over 486,000 vehicles and deployed 13.7 GWh of energy storage.",
+    },
+    {
       // Spread: at most 4 rows from one table, even when they all score well.
       kind: "picks",
       units: [1, 2, 3, 4, 5, 6].map((n) => row(`Segment ${n} revenue | $${n}.1B | $${n}.0B | +${n}%`, ["Q3 2026", "Q3 2025", "Change"], { table: "t1" })),
