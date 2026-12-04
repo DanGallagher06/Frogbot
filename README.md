@@ -19,6 +19,9 @@ A frog that hops through financial articles and catches the numbers that matter.
 - **Writes a short summary** of the headline figures on the card, with every number in it
   linked back to the page. Where the browser has an on-device AI model it writes the summary
   with that, and every number the model uses is checked against the page first.
+- **Shows everything in one place**: the card's expand icon (or "See everything", or E) opens
+  the expanded view, a panel docked to the right with the summary, key figure tiles and every
+  figure grouped into sections, each with its source sentence, plus search, filters and sorting.
 - **Jumps back to the source**: click any row on the card, or any number in the summary, to
   scroll to that figure on the page. Copy the table into a spreadsheet, or download it as an
   Excel workbook (figures formatted as on the card) or a CSV in a stable, documented format
@@ -63,7 +66,7 @@ need no others):
 | --- | --- |
 | `activeTab` | Access to the current tab only, and only after you click the extension or press its shortcut. |
 | `scripting` | To add the frog, the highlights and the card to that tab. |
-| `storage` | To remember your settings locally: the debug view, the AI summary switch, whether the summary is open, and that the welcome page has been shown. |
+| `storage` | To remember your settings locally: the debug view, the AI summary switch, whether the summary is open, whether you last used the expanded view and its width, and that the welcome page has been shown. |
 
 ## Install
 
@@ -181,8 +184,8 @@ so it's tested on its own against hand-written cases:
 | --- | --- | --- |
 | Number detection and sentence splitting | `tests/detect-cases.js` | 228 |
 | Scoring and target picking | `tests/score-cases.js` | 101 |
-| Fact records (labels, periods, direction, company, dates) | `tests/facts-cases.js` | 237 |
-| Summary and number checker | `tests/summary-cases.js` | 56 |
+| Fact records (labels, periods, direction, company, dates, expanded-view sections) | `tests/facts-cases.js` | 255 |
+| Summary and number checker | `tests/summary-cases.js` | 63 |
 | Held-out set | `tests/holdout-cases.js` | none yet |
 
 All development cases currently pass. `tools/snapshot_targets.py` also checks that the targets
@@ -249,6 +252,12 @@ Held-out accuracy: to be measured.
 
 ## Roadmap
 
+- **Step 21: the expanded view.** A panel docked to the right (resizable, remembered) with the
+  summary, key figure tiles, every figure in sections (reported results, guidance and outlook,
+  market moves, operations, estimates and comparisons, also caught), short periods, each
+  figure's source, search, filter chips and sorting; an Overview sheet first in the Excel
+  export. Market moves read as moves in the summary ("shares rose 9% on Thursday morning").
+
 - **1.0.0 - first public release.** Store packaging (`tools/package.py`), the website and
   privacy policy (`site/`), store images (`store-assets/`) and the listing draft
   (`docs/store-listing.md`); first-person company guidance ("we expect", "we are targeting");
@@ -307,6 +316,7 @@ content/highlight.js window.FrogbotHighlight: exact figure marks, pulses, whole-
 content/facts.js     window.FrogbotFacts: one record per caught figure (label, period, role)
 content/summary.js   window.FrogbotSummary: the rules summary and the number checker (pure)
 content/ai-summary.js window.FrogbotAI: the on-device AI summary (Summarizer API)
+content/expanded.js  window.FrogbotExpanded: the expanded view, built inside the card's shadow root
 content/xlsx.js      window.FrogbotXlsx: a small .xlsx writer (zipped XML) for the Excel export
                      (and the survey workbook: several sheets, formulas, Y/N lists)
 content/card.js      window.FrogbotCard: the summary card, rendered in a shadow root
@@ -410,6 +420,7 @@ python tests/browser/run_all.py --skip-live
 | `test_facts_pages.py` | Every fact's figure appears on its page, and none is junk; each page's company, ticker, published and period end dates |
 | `test_card.py` | The card's rows and order, dark mode, the bottom sheet, isolation from site CSS |
 | `test_card_actions.py` | Row clicks and pulses, the keyboard, Copy table, Download CSV, Download Excel (file structure, number formats, dates, widths, frozen header, filters; opened in Excel when it's installed) |
+| `test_expanded.py` | The expanded view: opening (icon, link, E), collapsing, Escape order, ×, remembered view and width, resizing, the narrow full-window layout, tiles and rows jumping to their figures, sources, two-line rows, short periods, sections, filters, search, sort, the export menu and the Excel Overview sheet (opened in Excel), light and dark, reduced motion, exact restore; screenshots in `test-pages/local/screens/expanded/` |
 | `test_summary.py` | The summary on each page, its links, Copy summary, the remembered open/closed state |
 | `test_ai_summary.py` | The AI summary with a stand-in model: every availability state, the download button, checking, fallback, aborting, clean-up |
 | `test_extension.py` | The installed extension in Chrome for Testing: the welcome page (once on install, not on restart, update or reload), the demo's full run, the shortcut (a real key press), the popup, the options page; screenshots of each, light and dark |
@@ -664,7 +675,9 @@ Money displays keep the page's decimal places when the unit matches ("$54.0 bill
 - **Copy table** copies the main table and its "Show all" rows as tab-separated text (Company,
   Metric, Figure, Change, Direction, Period), falling back to `execCommand("copy")` where the clipboard
   API is refused.
-- **Download Excel** (the main button) saves `frogbot-<site>-<yyyy-mm-dd>.xlsx` with the same
+- **Download Excel** (the main button) saves `frogbot-<site>-<yyyy-mm-dd>.xlsx`. Its first
+  sheet, "Overview", reads like the expanded view: the company, page and dates, the summary, then
+  one table per section (Metric, Figure, Change, Prior, Period). Its second, "All data", has the same
   rows and columns as the CSV (apart from `figure`): every figure is a number with a number
   format that displays it as the card does ($482.6M, 14.2%, 40 bps, $1.24, 2.5x, with £ or €
   where the page uses them), ranges have their own low and high cells, dates are real dates,
@@ -678,11 +691,45 @@ Money displays keep the page's decimal places when the unit matches ("$54.0 bill
   in [docs/export-format.md](docs/export-format.md). It starts with a UTF-8 BOM so Excel shows £, €
   and – correctly. `tests/browser/save_exports.py` saves a sample .xlsx and .csv from each
   test page to `test-pages/local/exports/`.
+- **See everything**: the expand icon beside ×, the "See everything" link under the table, or E
+  while the card has focus opens the expanded view (below).
 - The card is a `role="dialog"`, follows the browser's dark mode, and becomes a full-width
   bottom sheet in windows narrower than 480px. It lives in a shadow root on a zero-size host
   element with inline `!important` styles, so only the card takes clicks and the site's CSS
   can't change it. Releasing the frog again after a run replaces the card; releasing it mid-run
   does nothing.
+
+### The expanded view
+
+The card is the quick view; the expanded view (`content/expanded.js`) shows everything Frogbot
+caught. It's a panel docked to the right of the window, the full height of the window, 560px wide
+to start (drag its left edge, or use the arrow keys on it, for anything from 420px to 60% of the
+window). The page stays visible and scrollable beside it; in windows under 900px wide the panel
+covers the whole window instead, and "Show on page" goes back to the card before jumping.
+Frogbot remembers whether you last used the expanded view, and its width, and opens it that way
+next time.
+
+- **Header**: the frog face, company and ticker, the page's title, its published date and how
+  many figures were caught; collapse (back to the card) and ×.
+- **Summary**: the same summary as the card (the AI one when it's accepted), numbers linked.
+- **Key figures**: up to 6 tiles for the card's headline rows: the metric, the figure, a change
+  pill (green when good for that metric, red when bad, grey when neutral or unknown), the period
+  and the prior value ("vs $422.6M in Q3 2025"). A tile jumps to its figure.
+- **All figures**, in sections with counts: Reported results, Guidance and outlook, Market moves,
+  Operations, Estimates and comparisons, and Also caught (collapsed to start). Empty sections
+  are hidden. Each row shows the metric with its qualifiers as small tags (GAAP, non-GAAP,
+  diluted, a segment), the figure, the change pill, the period in short form ("Q2 FY27", "H1
+  26/27"; the full text is the tooltip) and the prior value under it, and never takes more than
+  two lines. A "?" marks an inferred period or a guessed label, with the reason as its tooltip.
+  Clicking a row shows its source sentence or table row with the figure highlighted, and a
+  "Show on page" button; one row is open at a time.
+- **Search, filters and sort**: search by metric, figure or source text; chips for All, GAAP and
+  Non-GAAP (only when the page has both), Has change and Hide low confidence; and Page order,
+  Biggest change or Metric A–Z. They apply within each section, and the counts follow.
+- **Export** menu: Download Excel, Download CSV, Copy table and Copy summary.
+- **Escape** closes the export menu, then goes back to the card; another Escape closes Frogbot.
+  × closes everything. The panel shares the card's shadow root and clean-up, follows dark mode,
+  and doesn't slide in with reduced motion.
 
 ### The summary and the number checker
 

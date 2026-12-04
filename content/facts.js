@@ -131,7 +131,7 @@
   const WHEN_TYPES = new Set(["period", "date", "year"]);
   const POINTS_OR_PERCENT = new Set(["percent", "basisPoints", "percentagePoints"]);
   const CHANGE_BEFORE =
-    /\b(?:up|down|rose|rise|fell|fall|grew|grow|increased?|decreased?|declined?|jumped|climbed|slipped|gained|lost|expanded|contracted|improved|widened|narrowed|dropped|surged|soared|plunged|slid|raised|cut|lowered|boosted|trimmed|added|rallied|tumbled|slumped|sank|shed|retreated|advanced|by|increase of|decrease of|decline of|growth(?: rate)? of|gain of|drop of|rise of|(?:increase|decrease|decline|growth|gain|drop|rise) (?:was|were|is)(?:\s+at)?)\s+(?:by\s+)?(?:about\s+|approximately\s+|roughly\s+|nearly\s+|almost\s+|more than\s+)?$/i;
+    /\b(?:up|down|rose|rise|fell|fall|grew|grow|increased?|decreased?|declined?|jumped|climbed|slipped|gained|lost|expanded|contracted|improved|widened|narrowed|dropped|surged|soared|plunged|slid|raised|cut|lowered|boosted|trimmed|added|rallied|tumbled|slumped|sank|shed|retreated|advanced|popped|spiked|rocketed|skyrocketed|leapt|leaped|rebounded|dipped|tanked|sagged|by|increase of|decrease of|decline of|growth(?: rate)? of|gain of|drop of|rise of|(?:increase|decrease|decline|growth|gain|drop|rise) (?:was|were|is)(?:\s+at)?)\s+(?:by\s+)?(?:about\s+|approximately\s+|roughly\s+|nearly\s+|almost\s+|more than\s+)?$/i;
   const CHANGE_AFTER = /^\s*(?:(?:year|quarter)[\s-](?:over|on)[\s-](?:year|quarter)|sequential(?:ly)?\b|from\b|higher|lower|increase|decrease|growth|rise|gain|jump|drop|decline)/i;
   const CHANGE_HEADER = /\b(?:change|chg|q\/q|y\/y|yoy|qoq|growth|vs\.?|increase|decrease|%)\b|%/i;
   // Estimates: "Analysts expected revenue of $10.2B" (an analyst subject, no comma between),
@@ -146,8 +146,8 @@
   // Direction (step 11). A word must make the direction plain; anything else gives none.
   // "Flip" words change meaning with their subject ("the loss narrowed", "the decline
   // eased"), so for now they give no direction either.
-  const UP_WORD = /^(?:rose|rise|rises|rising|grew|grow|grows|growing|growth|increased|increase|increases|increasing|jumped|jump|jumps|climbed|climb|climbs|surged|surge|surges|gained|gain|gains|improved|improve|improves|expanded|expand|expands|up|higher|beat|beats|topped|tops|exceeded|exceeds|record|added|adds|rallied|rally|rallies|advanced|advances|soared|soars)$/i;
-  const DOWN_WORD = /^(?:fell|fall|falls|falling|declined|decline|declines|declining|decreased|decrease|decreases|dropped|drop|drops|slipped|slips|slid|slide|slides|shrank|shrink|shrinks|shrunk|contracted|contracts|contraction|down|lower|missed|miss|misses|tumbled|tumbles|slumped|slumps|lost|loses|shed|sheds|sank|sinks|plunged|plunges|retreated|retreats)$/i;
+  const UP_WORD = /^(?:rose|rise|rises|rising|grew|grow|grows|growing|growth|increased|increase|increases|increasing|jumped|jump|jumps|climbed|climb|climbs|surged|surge|surges|gained|gain|gains|improved|improve|improves|expanded|expand|expands|up|higher|beat|beats|topped|tops|exceeded|exceeds|record|added|adds|rallied|rally|rallies|advanced|advances|soared|soars|popped|pops|spiked|spikes|rocketed|skyrocketed|leapt|leaped|rebounded|rebounds)$/i;
+  const DOWN_WORD = /^(?:fell|fall|falls|falling|declined|decline|declines|declining|decreased|decrease|decreases|dropped|drop|drops|slipped|slips|slid|slide|slides|shrank|shrink|shrinks|shrunk|contracted|contracts|contraction|down|lower|missed|miss|misses|tumbled|tumbles|slumped|slumps|lost|loses|shed|sheds|sank|sinks|plunged|plunges|retreated|retreats|dipped|dips|tanked|tanks|sagged|sags)$/i;
   const FLAT_WORD = /^(?:unchanged|flat|steady|stable)$/i;
   const FLIP_WORD = /^(?:narrowed|narrowing|narrows|widened|widening|widens|eased|easing|eases|moderated|moderating|softened|softening|slowed|slowing|slows|deepened|deepening|accelerated|accelerating|decelerated|decelerating)$/i;
   const NEGATION = /^(?:not|no|never|without|failed|fail|fails|longer|cannot)$|n['’]t$/i;
@@ -1536,7 +1536,54 @@
     return { money: "money", percent: "percent", basisPoints: "basis_points", percentagePoints: "percentage_points", multiple: "multiple", count: "count" }[f.type] || f.type;
   }
 
-  const FrogbotFacts = { buildFacts, dominantPeriod, cardRows, metricNear, directionNear, pageIdentity, periodEnds, periodEndFor, isoDate, symbol };
+  // ---- The expanded view (step 21): short periods and sections ----
+
+  // A period in short form for the expanded view: "second quarter of fiscal 2027" -> "Q2 FY27",
+  // "third quarter of 2026" -> "Q3 2026", "first half 2026/27" -> "H1 26/27", "full-year 2026"
+  // -> "FY 2026". Anything else is left as written ("Tuesday", "26 weeks to 24 August 2026").
+  const SHORT_ORDINAL = { first: 1, second: 2, third: 3, fourth: 4 };
+  function shortPeriod(text) {
+    if (!text) return "";
+    return String(text)
+      .trim()
+      .replace(/^the\s+/i, "")
+      .replace(/\b(first|second|third|fourth)[\s-]quarter\b/gi, (_, o) => `Q${SHORT_ORDINAL[o.toLowerCase()]}`)
+      .replace(/\b(first|second)[\s-]half\b/gi, (_, o) => `H${SHORT_ORDINAL[o.toLowerCase()]}`)
+      .replace(/\bfull[\s-]year\b/gi, "FY")
+      .replace(/\bfiscal(?:\s+year)?\s+(?:19|20)(\d{2})\b(?!\/)/gi, (_, yy) => `FY${yy}`)
+      .replace(/\b(Q[1-4]|H[12]|FY)\s+of\s+(?:the\s+)?/g, "$1 ")
+      .replace(/\b(Q[1-4]|H[12]|FY)\s+(?:19|20)(\d{2})\/(\d{2})\b/g, "$1 $2/$3")
+      .replace(/\s+/g, " ");
+  }
+
+  // The expanded view's sections, in order. Each card row goes to one by its role and topic;
+  // "Also caught" is the card's own list of low-confidence and off-card figures.
+  const VIEW_SECTIONS = [
+    ["results", "Reported results"],
+    ["guidance", "Guidance and outlook"],
+    ["market", "Market moves"],
+    ["operations", "Operations"],
+    ["estimates", "Estimates and comparisons"],
+    ["also", "Also caught"],
+  ];
+  function viewSection(f) {
+    if (f.role === "guidance") return "guidance";
+    if (f.topic === "market") return "market";
+    if (f.topic === "operations") return "operations";
+    if (f.role === "estimate" || f.vsEstimate) return "estimates";
+    return "results";
+  }
+  // [{ key, title, facts }] for the sections that have figures, each in page order.
+  function viewGroups(facts) {
+    const { rows, also } = cardRows(facts);
+    const pageOrder = (a, b) => (a.blockIndex ?? 0) - (b.blockIndex ?? 0) || (a.matchStart ?? 0) - (b.matchStart ?? 0);
+    const lists = new Map(VIEW_SECTIONS.map(([key]) => [key, []]));
+    for (const r of rows) lists.get(viewSection(r.fact)).push(r.fact);
+    lists.get("also").push(...also);
+    return VIEW_SECTIONS.map(([key, title]) => ({ key, title, facts: lists.get(key).sort(pageOrder) })).filter((s) => s.facts.length);
+  }
+
+  const FrogbotFacts = { buildFacts, dominantPeriod, cardRows, metricNear, directionNear, pageIdentity, periodEnds, periodEndFor, isoDate, symbol, shortPeriod, viewGroups, VIEW_SECTIONS };
   if (typeof window !== "undefined" && !window.FrogbotFacts) window.FrogbotFacts = FrogbotFacts;
   if (typeof module !== "undefined" && module.exports) module.exports = FrogbotFacts;
 })();

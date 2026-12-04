@@ -2,9 +2,10 @@
 
 The stat card has two downloads with the same rows and columns:
 
-- **Download Excel** (the main button) saves `frogbot-<site>-<yyyy-mm-dd>.xlsx`, a workbook laid
-  out for reading: figures display as they do on the card, dates are real dates, and the header
-  is frozen with filters on. See [The Excel export](#the-excel-export).
+- **Download Excel** (the main button, also in the expanded view's Export menu) saves
+  `frogbot-<site>-<yyyy-mm-dd>.xlsx`, a workbook laid out for reading: an Overview sheet like the
+  expanded view, then "All data" with every row, figures displayed as on the card, real dates,
+  and a frozen header with filters on. See [The Excel export](#the-excel-export).
 - **Download CSV** (the smaller link beside it) saves `frogbot-<site>-<yyyy-mm-dd>.csv` in CSV
   format version 1: plain values for scripts and databases. Every column is described below.
 
@@ -62,7 +63,18 @@ The stat card has two downloads with the same rows and columns:
 
 The .xlsx file is built in the browser by `content/xlsx.js`, a small hand-written writer (an
 .xlsx file is a zip of XML parts): no library, no network, nothing loaded from elsewhere. It has
-one sheet, "Frogbot", with the same rows as the CSV, in the same order.
+two sheets:
+
+- **Overview** (first, for reading): a title block (the company and ticker, the page's title,
+  its address, and the published and captured dates), the summary, then one table per section of
+  the expanded view (Reported results, Guidance and outlook, Market moves, Operations, Estimates
+  and comparisons, Also caught), each with a bold heading and count and the columns Metric,
+  Figure, Change, Prior and Period. Figures, changes and priors are numbers formatted as on the
+  card; ranges are text ("$505M–$525M"); periods are the full text. Columns are fitted; there are
+  no filters or frozen panes. Its layout may change between versions: use All data, or the CSV,
+  for anything automated.
+- **All data** (until step 21 the only sheet, then called "Frogbot"): the same rows as the CSV, in
+  the same order, as described below.
 
 - **Columns**: the CSV v1 columns, with the same names and in the same order, apart from
   `figure`, which the Excel sheet doesn't have: its `value`, `low` and `high` cells display the

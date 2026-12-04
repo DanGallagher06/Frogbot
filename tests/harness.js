@@ -250,7 +250,7 @@
     });
   }
 
-  function factProblems(exp, got) {
+  function factProblems(exp, got, facts, all) {
     const problems = [];
     const check = (field, actual) => {
       if (!(field in exp)) return;
@@ -289,6 +289,13 @@
     check("priorOf", got.prior ? `${got.prior.display}${got.prior.period ? ` in ${got.prior.period}` : ""}` : null);
     check("reconciliation", Boolean(got.reconciliation));
     check("card", got.showOnCard);
+    // The expanded view's section for the fact (null when it's folded into another row), and
+    // its period in short form.
+    if ("section" in exp) {
+      const group = facts.viewGroups(all).find((g) => g.facts.includes(got));
+      check("section", group ? group.key : null);
+    }
+    check("short", got.period ? facts.shortPeriod(got.period.text) : null);
     if ("sentenceStarts" in exp && !got.sentence.startsWith(exp.sentenceStarts)) {
       problems.push(`sentence: expected to start "${exp.sentenceStarts}", got "${got.sentence.slice(0, 40)}"`);
     }
@@ -304,7 +311,7 @@
       if (got.length !== c.expect.length) problems.push(`expected ${c.expect.length} facts, got ${got.length}`);
       c.expect.forEach((exp, i) => {
         if (!got[i]) return;
-        for (const p of factProblems(exp, got[i])) problems.push(`fact ${i + 1} ${p}`);
+        for (const p of factProblems(exp, got[i], facts, got)) problems.push(`fact ${i + 1} ${p}`);
       });
       const summary = got.map((f) => `${f.label}: ${f.display} (${f.role}, ${f.period ? f.period.text : "no period"} [${f.periodSource}], label ${f.labelConfidence}, period ${f.periodConfidence}${f.showOnCard ? ", card" : ""}${f.direction ? `, ${f.direction} [${f.directionSource}]` : ""}${f.sentiment ? `, ${f.sentiment}` : ""}${f.vsEstimate ? `, ${f.vsEstimate} estimates` : ""}${f.sources.length > 1 ? `, ${f.sources.length} sources` : ""}${f.company || f.ticker ? `, ${f.company} (${f.ticker})` : ""}${f.periodEnd ? `, ends ${f.periodEnd}` : ""})`);
       const text = c.units.map((u) => (typeof u === "string" ? u : u.text || u.row.join(" | "))).join("  +  ");

@@ -48,6 +48,7 @@
       pointer-events: auto;
     }
     .card.measuring { visibility: hidden; }
+    .card.away { display: none; }
     .head {
       display: flex;
       align-items: center;
@@ -81,6 +82,23 @@
     }
     .close:hover { background: var(--accent-dark); }
     .close:focus-visible { outline-color: #ffffff; outline-offset: -2px; }
+    .expand { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; }
+    .expand svg { display: block; width: 16px; height: 16px; margin: 6px; }
+    .expand:hover { background: var(--accent-dark); }
+    .expand:focus-visible { outline-color: #ffffff; outline-offset: -2px; }
+    .see-all {
+      display: block;
+      margin: 6px 14px 2px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--accent-dark);
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .see-all:hover { color: var(--accent); }
     .body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 6px; }
     table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     /* The header stays put while the rows scroll under it: solid card background (also painted
@@ -259,7 +277,7 @@
         --primary-hover: #5fd283;
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
       }
-      .close:hover { background: #237a3d; }
+      .close:hover, .expand:hover { background: #237a3d; }
     }
     /* Narrow windows: a full-width bottom sheet. */
     @media (max-width: 479.98px) {
@@ -280,8 +298,19 @@
     <circle cx="7" cy="8" r="1.2" fill="#ffffff" stroke="none"/><circle cx="17" cy="8" r="1.2" fill="#ffffff" stroke="none"/>
     <path d="M4.5 14.5c4 4.5 11 4.5 15 0"/></svg>`;
 
+  const EXPAND_SVG = `<svg viewBox="0 0 20 20" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6"/></svg>`;
+
   let host = null;
   let card = null;
+  // The expanded view (expanded.js): built on first use, kept while the card is up.
+  let panel = null; // { root, focus, escape, slideIn, isFullWindow, setWidth }
+  let expanded = false;
+  let current = null; // { facts, options, rows, also }: what the card was shown with
+  // The remembered view and panel width (chrome.storage.local), read when the card is shown.
+  const VIEW_KEY = "expandedView";
+  const WIDTH_KEY = "expandedWidth";
+  let prefs = Promise.resolve({ [VIEW_KEY]: false, [WIDTH_KEY]: null });
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -366,11 +395,15 @@
     }
   }
 
-  let summaryView = null; // { section, kind, list, status, facts, onJump, onGetAI, summary }
+  // The summary shows on the card and in the expanded view; AI updates reach both.
+  let summaryViews = []; // [{ section, kind, list, status, facts, onJump, onGetAI, summary }]
+  let currentSummary = null; // the summary showing: the AI one once accepted, else the rules one
+  let lastAI = null; // the AI summary's latest progress, for a view built later
 
   function fillSummary(view, summary) {
     const byId = new Map(view.facts.map((f) => [f.id, f]));
     view.summary = summary;
+    currentSummary = summary;
     const [name, ...rest] = SUMMARY_KIND[summary.kind].split(" · ");
     view.name.textContent = name;
     view.kind.textContent = `· ${rest.join(" · ")}`;
@@ -445,7 +478,7 @@
     const list = el("ul", "summary-list");
     const status = el("div", "ai-status");
     const view = { section, name, kind, list, status, facts, onJump: options.onJump, onGetAI: options.onGetAI, summary: null };
-    fillSummary(view, summary);
+    fillSummary(view, currentSummary || summary);
     fillStatus(view, options.ai);
     const setOpen = (open) => {
       section.classList.toggle("collapsed", !open);
@@ -464,7 +497,7 @@
         .catch(() => {});
     }
     section.append(toggle, list, status);
-    summaryView = view;
+    summaryViews.push(view);
     return section;
   }
 
@@ -489,6 +522,13 @@
     const who = companyText(options.page);
     if (who) titles.appendChild(el("p", "company", who));
     head.appendChild(titles);
+    const expandButton = el("button", "expand");
+    expandButton.type = "button";
+    expandButton.innerHTML = EXPAND_SVG;
+    expandButton.title = "See everything (E)";
+    expandButton.setAttribute("aria-label", "See everything Frogbot caught");
+    expandButton.addEventListener("click", () => window.FrogbotCard.expand());
+    head.appendChild(expandButton);
     const close = el("button", "close", "×");
     close.type = "button";
     close.setAttribute("aria-label", "Close");
@@ -536,6 +576,10 @@
     } else {
       body.appendChild(el("p", "empty", "No headline figures here"));
     }
+    const seeAll = el("button", "see-all", "See everything");
+    seeAll.type = "button";
+    seeAll.addEventListener("click", () => window.FrogbotCard.expand());
+    body.appendChild(seeAll);
 
     if (also.length) {
       const details = el("details", "also");
@@ -568,7 +612,7 @@
     });
     const excel = el("button", "action primary xlsx", "Download Excel");
     excel.type = "button";
-    excel.addEventListener("click", () => downloadXlsx(rows, also, root, options.page));
+    excel.addEventListener("click", () => downloadXlsx(rows, also, root, options.page, facts));
     const download = el("button", "action secondary csv", "Download CSV");
     download.type = "button";
     download.addEventListener("click", () => downloadCsv(rows, also, root, options.page));
@@ -579,7 +623,7 @@
       copySummary.type = "button";
       copySummary.addEventListener("click", async () => {
         // Whichever summary is showing: the AI one once it's accepted, else the rules one.
-        const ok = await copyText(summaryText((summaryView && summaryView.summary) || summary), root);
+        const ok = await copyText(summaryText(currentSummary || summary), root);
         copySummary.textContent = ok ? "Copied ✓" : "Copy failed";
         copySummary.focus();
         setTimeout(() => (copySummary.textContent = "Copy summary"), 1500);
@@ -590,6 +634,12 @@
     foot.appendChild(actions);
     foot.appendChild(el("div", "note", "Figures taken directly from this page · Not financial advice"));
     root.appendChild(foot);
+    root.addEventListener("keydown", (event) => {
+      if ((event.key === "e" || event.key === "E") && !event.ctrlKey && !event.metaKey && !event.altKey && !/^(?:INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) {
+        event.preventDefault();
+        window.FrogbotCard.expand();
+      }
+    });
     return root;
   }
 
@@ -800,8 +850,55 @@
     return XLSX_COLUMNS.map((c) => (c in cells ? cells[c] : r[c] == null || r[c] === "" ? null : String(r[c])));
   }
 
-  // Every row (main, "Show all" and "Also caught") as an .xlsx file's bytes.
-  function xlsxBytes(rows, also, page) {
+  // The "Overview" sheet, laid out like the expanded view: a title block, the summary, then one
+  // table per section (Metric, Figure, Change, Prior, Period), figures formatted as on the card.
+  const OVERVIEW_COLUMNS = ["Metric", "Figure", "Change", "Prior", "Period"];
+  function overviewSheet(facts, page, summary, capturedAt) {
+    const rows = [];
+    const title = companyText(page) || "Frogbot";
+    rows.push([{ string: title, bold: true }]);
+    const pageTitle = (page && page.title) || document.title;
+    if (pageTitle) rows.push([collapse(pageTitle)]);
+    rows.push([location.href]);
+    rows.push([[page && page.publishedDate ? `Published ${page.publishedDate}` : null, `Captured ${capturedAt.slice(0, 10)}`].filter(Boolean).join(" · ")]);
+    rows.push([]);
+    if (summary && summary.sentences && summary.sentences.length) {
+      rows.push([{ string: summary.kind === "ai" ? "AI summary (every number checked)" : "Summary (built from page figures)", bold: true }]);
+      for (const s of summary.sentences) rows.push([`• ${s.text}`]);
+      rows.push([]);
+    }
+    const widths = OVERVIEW_COLUMNS.map((c) => c.length + 2);
+    const fit = (i, cell) => {
+      const text = cell == null ? "" : typeof cell === "object" ? cell.text || cell.string || "" : String(cell);
+      widths[i] = Math.max(widths[i], Math.min(i === 0 ? 45 : 30, text.length + 2));
+    };
+    for (const g of window.FrogbotFacts.viewGroups(facts)) {
+      rows.push([{ string: `${g.title} (${g.facts.length})`, bold: true }]);
+      rows.push(OVERVIEW_COLUMNS.map((c) => ({ string: c, bold: true })));
+      for (const f of g.facts) {
+        const r = csvRecord(f, page, capturedAt);
+        const range = f.low != null && f.high != null;
+        const change = f.direction && f.change ? f.change : null;
+        const metric = f.labelConfidence === "low" ? `“${f.label}”` : f.label.replace(/^Guidance:\s*/, "");
+        const cells = [
+          metric,
+          range ? f.display : formattedCell(f.value, r.unit, f.currency, figureOnly(f.display)) || f.display,
+          change && r.change_value !== "" ? formattedCell(Number(r.change_value), r.change_unit, f.currency, change.display) : null,
+          f.prior ? (f.prior.value != null ? formattedCell(f.prior.value, f.prior.unit || r.unit, f.currency, f.prior.display) : null) || f.prior.display : null,
+          f.period ? f.period.text : null,
+        ];
+        cells.forEach((c, i) => fit(i, c));
+        rows.push(cells);
+      }
+      rows.push([]);
+    }
+    rows.push(["Figures taken directly from this page · Not financial advice"]);
+    return { sheet: "Overview", layout: "free", columns: widths.map((width) => ({ width })), rows: rows.map((row) => row.map(stripText)) };
+  }
+
+  // Every row (main, "Show all" and "Also caught") as an .xlsx file's bytes: the Overview sheet,
+  // then "All data" (the full export, the CSV's columns).
+  function xlsxBytes(rows, also, page, facts, summary) {
     const capturedAt = new Date().toISOString();
     const data = [...rows.map((r) => r.fact), ...also].map((f) => xlsxRow(f, page, capturedAt));
     // Widths fitted to the longest text in each column (and the header, plus room for its
@@ -815,9 +912,11 @@
       if (WIDE[header]) return { header, width: Math.min(WIDE[header], longest + 2), wrap: true };
       return { header, width: Math.min(MAX_WIDTH, Math.max(8, longest + 2)) };
     });
-    return window.FrogbotXlsx.build({ sheet: "Frogbot", columns, rows: data.map((row) => row.map(stripText)) });
+    const allData = { sheet: "All data", columns, rows: data.map((row) => row.map(stripText)) };
+    const sheets = facts ? [overviewSheet(facts, page, summary, capturedAt), allData] : [allData];
+    return window.FrogbotXlsx.build({ sheets });
   }
-  const stripText = (cell) => (cell && typeof cell === "object" ? Object.fromEntries(Object.entries(cell).filter(([k]) => k !== "text")) : cell);
+  const stripText = (cell) => (cell && typeof cell === "object" && cell.string == null ? Object.fromEntries(Object.entries(cell).filter(([k]) => k !== "text")) : cell);
 
   // frogbot-<site>-<yyyy-mm-dd>.<ext>
   function exportName(ext) {
@@ -827,8 +926,9 @@
     return `frogbot-${site}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.${ext}`;
   }
 
-  function downloadXlsx(rows, also, container, page) {
-    save(new Blob([xlsxBytes(rows, also, page)], { type: window.FrogbotXlsx.MIME }), exportName("xlsx"), container);
+  function downloadXlsx(rows, also, container, page, facts) {
+    const bytes = xlsxBytes(rows, also, page, facts, currentSummary);
+    save(new Blob([bytes], { type: window.FrogbotXlsx.MIME }), exportName("xlsx"), container);
   }
 
   // frogbot-<site>-<yyyy-mm-dd>.csv.
@@ -886,8 +986,9 @@
   const MAX_BAR = 0.5;
   function bottomBars() {
     if (!card || !host) return 0;
-    const lift = parseFloat(card.style.getPropertyValue("--lift")) || 0;
-    const r = card.getBoundingClientRect();
+    const box = visibleBox();
+    const lift = parseFloat(box.style.getPropertyValue("--lift")) || 0;
+    const r = box.getBoundingClientRect();
     // The visible area, without a horizontal scrollbar (innerHeight includes it).
     const h = document.documentElement.clientHeight || window.innerHeight;
     const w = document.documentElement.clientWidth || window.innerWidth;
@@ -922,11 +1023,55 @@
   // Moves the card up (or back down) to clear bottom bars; true if it moved.
   function placeAboveBars() {
     if (!card) return false;
-    const now = parseFloat(card.style.getPropertyValue("--lift")) || 0;
+    const now = parseFloat(visibleBox().style.getPropertyValue("--lift")) || 0;
     const lift = bottomBars();
     if (Math.abs(lift - now) < 2) return false;
     card.style.setProperty("--lift", `${lift}px`);
+    if (panel) panel.root.style.setProperty("--lift", `${lift}px`);
     return true;
+  }
+  // The card, or the expanded view when it's open.
+  const visibleBox = () => (expanded && panel ? panel.root : card);
+
+  // ---- The expanded view ----
+
+  function storeSet(values) {
+    const s = store();
+    if (s) Promise.resolve(s.set(values)).catch(() => {});
+  }
+
+  // Builds the panel (once) beside the card in the shadow root.
+  function makePanel(width) {
+    const { facts, options, rows, also } = current;
+    const jump = (f) => {
+      // A full-window panel would hide the figure: back to the card first.
+      if (panel && panel.isFullWindow()) window.FrogbotCard.collapse({ focus: false });
+      if (options.onJump) options.onJump(f, bestSource(f));
+    };
+    const kit = {
+      el, FACE_SVG, ARROW, DIRECTION_WORD, DOT, metricText, companyText,
+      summarySection: (summary, all, opts) => summarySection(summary, all, opts),
+      jump,
+      collapse: () => window.FrogbotCard.collapse(),
+      close: () => options.onClose && options.onClose(),
+      actions: {
+        excel: () => downloadXlsx(rows, also, panel.root, options.page, facts),
+        csv: () => downloadCsv(rows, also, panel.root, options.page),
+        copyTable: () => copyText(tableText(rows, options.page), panel.root),
+        copySummary: () => copyText(summaryText(currentSummary || options.summary), panel.root),
+      },
+    };
+    const built = window.FrogbotExpanded.build(facts, {
+      ...options,
+      ai: lastAI || options.ai,
+      width,
+      onWidth: (w) => storeSet({ [WIDTH_KEY]: w }),
+      onLayout: () => expanded && options.onMove && options.onMove(),
+    }, kit);
+    built.root.hidden = true;
+    card.parentNode.appendChild(built.root);
+    built.root.style.setProperty("--lift", card.style.getPropertyValue("--lift") || "0px");
+    return built;
   }
 
   window.FrogbotCard = {
@@ -943,6 +1088,14 @@
       const style = el("style");
       style.textContent = STYLE;
       shadow.appendChild(style);
+      if (window.FrogbotExpanded) {
+        const panelStyle = el("style");
+        panelStyle.textContent = window.FrogbotExpanded.STYLE;
+        shadow.appendChild(panelStyle);
+      }
+      current = { facts, options, ...window.FrogbotFacts.cardRows(facts) };
+      const s = store();
+      prefs = s ? Promise.resolve(s.get({ [VIEW_KEY]: false, [WIDTH_KEY]: null })).catch(() => ({})) : Promise.resolve({});
       card = build(facts, options);
       shadow.appendChild(card);
       document.documentElement.appendChild(host);
@@ -950,7 +1103,8 @@
       // bar comes or goes; options.onMove() is told so the frog can follow.
       placeAboveBars();
       const recheck = () => {
-        if (placeAboveBars() && options.onMove) options.onMove();
+        // The expanded view's size follows the window, so the frog follows it too.
+        if ((placeAboveBars() || expanded) && options.onMove) options.onMove();
       };
       watch = { timer: setInterval(recheck, 700), recheck };
       window.addEventListener("resize", recheck);
@@ -958,9 +1112,58 @@
       return card;
     },
 
-    // The card's box in the window.
+    // The box of whichever view is showing (the card, or the expanded view), in the window.
     rect() {
-      return card ? card.getBoundingClientRect() : null;
+      return card ? visibleBox().getBoundingClientRect() : null;
+    },
+
+    // Opens the expanded view in place of the card, and remembers that choice.
+    async expand({ animate = true, focus = true, remember = true } = {}) {
+      if (!card || expanded || !window.FrogbotExpanded) return;
+      if (!panel) {
+        const saved = await prefs;
+        if (!card) return; // closed meanwhile
+        panel = makePanel(saved && saved[WIDTH_KEY]);
+      }
+      expanded = true;
+      card.classList.add("away");
+      panel.root.hidden = false;
+      placeAboveBars();
+      panel.slideIn(animate && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+      if (focus) panel.focus();
+      if (remember) storeSet({ [VIEW_KEY]: true });
+      if (current.options.onMove) current.options.onMove();
+    },
+
+    // Back to the small card.
+    collapse({ focus = true, remember = true } = {}) {
+      if (!card || !expanded) return;
+      expanded = false;
+      panel.root.hidden = true;
+      card.classList.remove("away");
+      placeAboveBars();
+      if (focus) card.querySelector(".expand").focus();
+      if (remember) storeSet({ [VIEW_KEY]: false });
+      if (current.options.onMove) current.options.onMove();
+    },
+
+    isExpanded() {
+      return Boolean(card && expanded);
+    },
+
+    // Escape: closes the export menu, else collapses the expanded view. False when there was
+    // nothing to do (then Escape closes Frogbot, as before).
+    escape() {
+      if (!card || !expanded) return false;
+      if (panel.escape()) return true;
+      this.collapse();
+      return true;
+    },
+
+    // Opens the expanded view if that's how the user last left it. Call once the card is in.
+    async restoreView() {
+      const saved = await prefs;
+      if (card && saved && saved[VIEW_KEY] && !expanded) await this.expand({ remember: false });
     },
 
     // Shows a card laid out with show(facts, { hidden: true }). options.origin ({x, y} in
@@ -989,9 +1192,13 @@
     // The AI summary's progress changed: { phase, progress, summary }. An accepted AI summary
     // (phase "done") replaces the rules summary.
     updateAI(ai) {
-      if (!summaryView || !card || !summaryView.section.isConnected) return;
-      if (ai.phase === "done" && ai.summary && ai.summary.sentences.length) fillSummary(summaryView, ai.summary);
-      fillStatus(summaryView, ai);
+      if (!card) return;
+      lastAI = ai;
+      for (const view of summaryViews) {
+        if (!view.section.isConnected) continue;
+        if (ai.phase === "done" && ai.summary && ai.summary.sentences.length) fillSummary(view, ai.summary);
+        fillStatus(view, ai);
+      }
     },
 
     isShowing() {
@@ -1004,7 +1211,12 @@
         window.removeEventListener("resize", watch.recheck);
         watch = null;
       }
-      summaryView = null;
+      summaryViews = [];
+      currentSummary = null;
+      lastAI = null;
+      panel = null;
+      expanded = false;
+      current = null;
       if (host) host.remove();
       host = null;
       card = null;

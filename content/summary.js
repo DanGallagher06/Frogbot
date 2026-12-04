@@ -39,6 +39,7 @@
   // "EPS", "GAAP net income" and segment names ("Data Center revenue") keep their capitals.
   function midSentence(fact) {
     const label = metricText(fact.label);
+    if (fact.topic === "market" && label !== "Shares") return label;
     if (/^Non-GAAP\b/.test(label)) return "non-GAAP" + label.slice(8);
     const first = label.split(" ")[0];
     if (/^[A-Z]{2,}/.test(first) || (fact.qualifiers || []).some((q) => isSegment(q) && label.startsWith(q))) return label;
@@ -111,6 +112,11 @@
       .replace(/\b(quarter|half) ((?:19|20)\d{2})\b/, "$1 of $2");
     return /^(?:first|second|third|fourth)\b|^full[\s-]year|^(?:first|second) half/i.test(lower) ? `the ${lower}` : lower;
   }
+
+  // The words before a period: "on Thursday morning", "this week" (none), "in Q3 2026".
+  const ON_DAY = /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/i;
+  const NO_PREPOSITION = /^(?:(?:this|last|next) (?:week|month|year|quarter)|so far this (?:week|month|year)|today|yesterday|overnight|year[\s-]to[\s-]date)$/i;
+  const when = (period) => (NO_PREPOSITION.test(period) ? ` ${period}` : ON_DAY.test(period) ? ` on ${period}` : ` in ${period}`);
 
   // One fact as something to say, or null if there's nothing safe to say about it. A guessed
   // (inferred) period is left out rather than stated as fact, and so is a span of years (a
@@ -202,7 +208,7 @@
       const a = headline[i];
       const b = canPair(a, headline[i + 1]) ? headline[i + 1] : null;
       const parts = [...clause(a, true), ...(b ? [" and ", ...clause(b, false)] : [])];
-      if (a.period) parts.push(` in ${a.period}`);
+      if (a.period) parts.push(when(a.period));
       sentences.push(finish([...parts, "."]));
       i += b ? 2 : 1;
     }

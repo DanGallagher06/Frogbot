@@ -16,6 +16,7 @@
     "content/summary.js",
     "content/ai-summary.js",
     "content/xlsx.js",
+    "content/expanded.js",
     "content/card.js",
     "content/main.js",
   ];

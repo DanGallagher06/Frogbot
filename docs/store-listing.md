@@ -70,6 +70,7 @@ WHAT YOU GET
 • Every key figure highlighted on the page, colour-coded by type.
 • A card with one row per metric, in order of importance, with change arrows that are green when the move is good for that metric and red when it's bad.
 • A short summary of the headline numbers, with every number linked back to the page.
+• An expanded view with everything Frogbot caught: key figure tiles, every figure grouped into sections with its source sentence, plus search, filters and sorting.
 • Click any row, or any number in the summary, to jump straight to that figure in the article.
 • Copy the table into a spreadsheet, or download it as an Excel workbook or a CSV in a documented format.
 • Company name and ticker, periods, guidance ranges and earlier values picked up from the page.
@@ -118,7 +119,7 @@ Frogbot finds the key financial figures in the article you're reading, highlight
 
 - **activeTab:** Reads the current tab, and only after the user clicks Frogbot or presses its shortcut, so it can find the figures in that article.
 - **scripting:** Adds the frog, the highlights and the card of figures to the tab the user asked Frogbot to read.
-- **storage:** Remembers Frogbot's own settings locally (the AI summary switch, the summary's open or closed state, the developer view, and that the welcome page was shown).
+- **storage:** Remembers Frogbot's own settings locally (the AI summary switch, the summary's open or closed state, whether the expanded view was last used and its width, the developer view, and that the welcome page was shown).
 
 No host permissions are requested.
 

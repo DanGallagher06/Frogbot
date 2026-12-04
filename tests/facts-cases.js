@@ -1272,6 +1272,88 @@
       expect: [{ label: "Tesla shares", display: "40%", period: "2025" }],
     },
 
+    // ---- Step 21: market moves with a change word get a direction ----
+    {
+      units: ["Anthropic's shares rose 9% on Thursday morning."],
+      expect: [{ label: "Anthropic's shares", display: "9%", role: "change", direction: "up", period: "Thursday morning" }],
+    },
+    {
+      units: ["The S&P 500 fell 1.2% on Tuesday."],
+      expect: [{ label: "S&P 500", display: "1.2%", role: "change", direction: "down", period: "Tuesday" }],
+    },
+    {
+      units: ["Shares of Nvidia were up 4% in early trading on Wednesday."],
+      expect: [{ label: "Nvidia shares", display: "4%", role: "change", direction: "up", period: "Wednesday" }],
+    },
+    {
+      units: ["Anthropic's shares were trading 9% higher on Thursday morning."],
+      expect: [{ label: "Anthropic's shares", display: "9%", role: "change", direction: "up", period: "Thursday morning" }],
+    },
+    {
+      units: ["Anthropic's shares popped 9% on Thursday morning."],
+      expect: [{ label: "Anthropic's shares", display: "9%", role: "change", direction: "up" }],
+    },
+    {
+      units: ["The Nasdaq edged up 0.3% today."],
+      expect: [{ label: "Nasdaq", display: "0.3%", role: "change", direction: "up", period: "today" }],
+    },
+    {
+      units: ["The stock opened 9% higher on Thursday."],
+      expect: [{ label: "Shares", display: "9%", role: "change", direction: "up", period: "Thursday" }],
+    },
+    {
+      units: ["The Kospi was down 2.1% on Friday."],
+      expect: [{ label: "Kospi", display: "2.1%", role: "change", direction: "down", period: "Friday" }],
+    },
+    {
+      units: ["Shares of Reedline were 7% lower in afternoon trading."],
+      expect: [{ label: "Reedline shares", display: "7%", role: "change", direction: "down" }],
+    },
+    {
+      units: ["Anthropic's shares ticked down 0.5% on Thursday afternoon."],
+      expect: [{ label: "Anthropic's shares", display: "0.5%", role: "change", direction: "down", period: "Thursday afternoon" }],
+    },
+
+    // ---- Step 21: the expanded view's sections and short periods ----
+    {
+      units: ["Revenue for the third quarter of 2026 was $482.6 million, up 14.2% year over year."],
+      expect: [
+        { label: "Revenue", display: "$482.6M", section: "results", short: "Q3 2026" },
+        { display: "14.2%", section: null },
+      ],
+    },
+    {
+      units: [{ text: "Revenue is expected to be $54.0 billion, plus or minus 2%.", listIntro: "NVIDIA's outlook for the second quarter of fiscal 2027 is as follows:" }],
+      expect: [{ label: "Guidance: Revenue", section: "guidance", short: "Q2 FY27" }],
+    },
+    {
+      units: [{ row: ["Sales", "£33,776m", "£33,051m"], headers: [null, "first half 2026/27", "first half 2025/26"] }],
+      expect: [
+        { label: "Revenue", section: "results", short: "H1 26/27" },
+        { priorPeriod: true, section: null },
+      ],
+    },
+    {
+      units: ["Shares of Nvidia jumped 4% on Tuesday."],
+      expect: [{ label: "Nvidia shares", section: "market", short: "Tuesday" }],
+    },
+    {
+      units: ["In the third quarter, we delivered over 486,000 vehicles."],
+      expect: [{ label: "Deliveries", section: "operations", short: "Q3" }],
+    },
+    {
+      units: ["Adjusted EPS of $1.35 beat analysts' estimates in Q3 2026."],
+      expect: [{ display: "$1.35", section: "estimates", short: "Q3 2026" }],
+    },
+    {
+      units: ["The outlook is based on an average exchange rate of US$1.13 per euro for 2026."],
+      expect: [{ label: "Exchange rate assumption", section: "also" }],
+    },
+    {
+      units: ["Full-year revenue guidance for fiscal 2027 is $9.5 billion."],
+      expect: [{ label: "Guidance: Revenue", short: "FY27" }],
+    },
+
     // ---- Step 19b: UK column headers, split fiscal years, change columns ----
     {
       units: [{ row: ["Sales", "£33,776m", "£33,051m", "2.0%", "1.6%"], headers: [null, "H1 26/27", "H1 25/26", "Change at actual rates", "Change at constant rates"] }],

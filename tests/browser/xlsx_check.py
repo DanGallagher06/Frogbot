@@ -5,8 +5,9 @@
 - structure(path): the zip and every XML part parse, every part has a content type, every
   relationship points at a part that exists, cells are in order, and every style a cell uses
   exists. Returns a list of problems (empty when it's sound).
-- read(path): the sheet through openpyxl: header, rows (values and number formats), column
-  widths, frozen pane, filter range, header bold.
+- read(path): the data sheet ("All data", else the first) through openpyxl: header, rows (values
+  and number formats), column widths, frozen pane, filter range, header bold; plus the sheet
+  names and the "Overview" sheet's cells (text, bold, number format), when there is one.
 - excel(path): opens the file in Microsoft Excel (when it's installed) and returns each cell's
   displayed text, and whether Excel had to repair the file (it writes a repair log to %TEMP%).
   Returns None without Excel.
@@ -124,7 +125,16 @@ def read(path):
     import openpyxl
 
     wb = openpyxl.load_workbook(path)
-    ws = wb.worksheets[0]
+    ws = wb["All data"] if "All data" in wb.sheetnames else wb.worksheets[0]
+    overview = None
+    if "Overview" in wb.sheetnames:
+        ov = wb["Overview"]
+        overview = {
+            "rows": [[{"value": c.value, "bold": bool(c.font.b), "format": c.number_format} for c in row] for row in ov.iter_rows()],
+            "widths": {openpyxl.utils.get_column_letter(i): ov.column_dimensions[openpyxl.utils.get_column_letter(i)].width for i in range(1, 6)},
+            "freeze": ov.freeze_panes,
+            "filter": ov.auto_filter.ref,
+        }
     header = [c.value for c in ws[1]]
     rows = []
     for row in ws.iter_rows(min_row=2):
@@ -139,6 +149,8 @@ def read(path):
         "dimensions": ws.dimensions,
         "headerBold": all(c.font.b for c in ws[1]),
         "wrap": {header[i]: bool(ws.cell(2, i + 1).alignment.wrap_text) for i in range(len(header))} if ws.max_row > 1 else {},
+        "sheets": wb.sheetnames,
+        "overview": overview,
     }
 
 
@@ -151,7 +163,21 @@ $x.DisplayAlerts = $false
 $x.Visible = $false
 try {
   $wb = $x.Workbooks.Open($args[0], 0, $true)
-  $ws = $wb.Worksheets.Item(1)
+  $names = @(foreach ($s in $wb.Worksheets) { $s.Name })
+  # The data sheet ("All data" since step 21; before that the only sheet), made active so the
+  # window's frozen pane is its own. The Overview sheet's text is read too.
+  $ws = if ($names -contains 'All data') { $wb.Worksheets.Item('All data') } else { $wb.Worksheets.Item(1) }
+  $overview = @()
+  if ($names -contains 'Overview') {
+    $ov = $wb.Worksheets.Item('Overview')
+    $ou = $ov.UsedRange
+    for ($r = 1; $r -le $ou.Rows.Count; $r++) {
+      $row = @()
+      for ($c = 1; $c -le [Math]::Min(5, $ou.Columns.Count); $c++) { $row += [string]$ov.Cells.Item($r, $c).Text }
+      $overview += ,$row
+    }
+  }
+  $ws.Activate()
   $used = $ws.UsedRange
   $out = @()
   for ($r = 1; $r -le $used.Rows.Count; $r++) {
@@ -159,7 +185,7 @@ try {
     for ($c = 1; $c -le $used.Columns.Count; $c++) { $row += [string]$ws.Cells.Item($r, $c).Text }
     $out += ,$row
   }
-  $info = @{ rows = $out; filter = [bool]$ws.AutoFilterMode; frozen = [bool]$x.ActiveWindow.FreezePanes; splitRow = $x.ActiveWindow.SplitRow }
+  $info = @{ rows = $out; filter = [bool]$ws.AutoFilterMode; frozen = [bool]$x.ActiveWindow.FreezePanes; splitRow = $x.ActiveWindow.SplitRow; sheets = $names; overview = $overview }
   $wb.Close($false)
 } finally { $x.Quit(); [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($x) }
 $after = @(Get-ChildItem -Path $env:TEMP -Filter 'error*.xml' -ErrorAction SilentlyContinue | ForEach-Object FullName)

@@ -112,6 +112,42 @@
         "For the fourth quarter of 2026, the company guided revenue of $5.2B.",
       ],
     },
+    // ---- Step 21: market moves read as moves, and times of day take "on" ----
+    {
+      name: "a share move reads as a move, on a day",
+      units: ["Anthropic's shares rose 9% on Thursday morning."],
+      expect: ["Anthropic's shares rose 9% on Thursday morning."],
+    },
+    {
+      name: "a share move with 'trading higher' reads as a rise",
+      units: ["Anthropic's shares were trading 9% higher on Thursday morning."],
+      expect: ["Anthropic's shares rose 9% on Thursday morning."],
+    },
+    {
+      name: "a move this week takes no preposition",
+      units: ["The Kospi slumped 2.1% this week."],
+      expect: ["Kospi fell 2.1% this week."],
+    },
+    {
+      name: "an index fall, on a day",
+      units: ["The S&P 500 fell 1.2% on Tuesday."],
+      expect: ["S&P 500 fell 1.2% on Tuesday."],
+    },
+    {
+      name: "a share move with 'was up' reads as a rise",
+      units: ["Shares of Nvidia were up 4% in early trading on Wednesday."],
+      expect: ["Nvidia shares rose 4% on Wednesday."],
+    },
+    {
+      name: "two moves on the same day pair up",
+      units: ["Nasdaq 100 futures were up 1.4% on Monday, while S&P 500 futures added 0.7% on Monday."],
+      expect: ["Nasdaq 100 futures rose 1.4% and S&P 500 futures rose 0.7% on Monday."],
+    },
+    {
+      name: "a quarter still takes 'in'",
+      units: ["Revenue rose 8% to $5.0 billion in Q3 2026."],
+      expect: ["Revenue rose 8% to $5.0B in Q3 2026."],
+    },
   ];
 
   const checker = [

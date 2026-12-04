@@ -15,6 +15,9 @@
 // FrogbotXlsx.build({ sheets: [{ sheet, columns, rows }, ...] }) writes several sheets.
 // Each sheet's header row is bold and frozen, with filters on. Formulas are calculated by Excel
 // when the file is opened.
+// A sheet with layout: "free" has no header row, filters or frozen pane: its rows start at row 1
+// and columns only set widths. Any cell can be bold: { string: "text", bold: true }, or a number
+// cell with bold: true.
 (() => {
   if (window.FrogbotXlsx) return;
 
@@ -68,17 +71,21 @@
       '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>',
     ];
     const byFormat = new Map();
+    const ids = new Map();
     return {
       HEADER: 1,
       WRAP: 2,
-      forFormat(code) {
-        if (!byFormat.has(code)) {
-          const id = 164 + formats.length;
-          formats.push(`<numFmt numFmtId="${id}" formatCode="${esc(code)}"/>`);
-          byFormat.set(code, xfs.length);
-          xfs.push(`<xf numFmtId="${id}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`);
+      forFormat(code, bold = false) {
+        const key = `${bold ? "b" : ""}|${code}`;
+        if (!byFormat.has(key)) {
+          if (!ids.has(code)) {
+            ids.set(code, 164 + formats.length);
+            formats.push(`<numFmt numFmtId="${ids.get(code)}" formatCode="${esc(code)}"/>`);
+          }
+          byFormat.set(key, xfs.length);
+          xfs.push(`<xf numFmtId="${ids.get(code)}" fontId="${bold ? 1 : 0}" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"${bold ? ' applyFont="1"' : ""}/>`);
         }
-        return byFormat.get(code);
+        return byFormat.get(key);
       },
       xml() {
         return (
@@ -107,13 +114,20 @@
       const style = cell.format ? ` s="${styles.forFormat(cell.format)}"` : "";
       return `<c r="${ref}"${style}><f>${esc(String(cell.formula).replace(/^=/, ""))}</f></c>`;
     }
+    if (typeof cell === "object" && cell.string != null) {
+      const text = String(cell.string);
+      if (!text) return "";
+      const space = /^\s|\s$/.test(text) ? ' xml:space="preserve"' : "";
+      const style = cell.bold ? ` s="${styles.HEADER}"` : wrap ? ` s="${styles.WRAP}"` : "";
+      return `<c r="${ref}"${style} t="inlineStr"><is><t${space}>${esc(text)}</t></is></c>`;
+    }
     if (typeof cell === "object") {
       let value = cell.value;
       let format = cell.format;
       if (cell.date != null) [value, format] = [dateSerial(cell.date), DATE_FORMAT];
       if (cell.dateTime != null) [value, format] = [dateTimeSerial(cell.dateTime), DATE_TIME_FORMAT];
       if (typeof value !== "number" || !Number.isFinite(value)) return "";
-      const style = format ? ` s="${styles.forFormat(format)}"` : "";
+      const style = format ? ` s="${styles.forFormat(format, Boolean(cell.bold))}"` : cell.bold ? ` s="${styles.HEADER}"` : "";
       return `<c r="${ref}"${style}><v>${value}</v></c>`;
     }
     const text = String(cell);
@@ -122,12 +136,30 @@
     return `<c r="${ref}"${style} t="inlineStr"><is><t${space}>${esc(text)}</t></is></c>`;
   }
 
-  function sheetXml({ columns, rows }, styles, first = true) {
+  function sheetXml({ columns, rows, layout }, styles, first = true) {
     const last = columnName(columns.length - 1);
-    const range = `A1:${last}${rows.length + 1}`;
     const cols = columns
       .map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${Number(c.width || 10).toFixed(2)}" customWidth="1"/>`)
       .join("");
+    if (layout === "free") {
+      const width = Math.max(columns.length, ...rows.map((row) => row.length));
+      const body = rows
+        .map((row, r) => `<row r="${r + 1}">` + row.map((cell, i) => cellXml(`${columnName(i)}${r + 1}`, cell, styles, columns[i] && columns[i].wrap)).join("") + "</row>")
+        .join("");
+      return (
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="${NS}" xmlns:r="${REL_NS}">` +
+        `<dimension ref="A1:${columnName(width - 1)}${Math.max(1, rows.length)}"/>` +
+        `<sheetViews><sheetView${first ? ' tabSelected="1"' : ""} showGridLines="0" workbookViewId="0">` +
+        '<selection activeCell="A1" sqref="A1"/>' +
+        "</sheetView></sheetViews>" +
+        '<sheetFormatPr defaultRowHeight="15"/>' +
+        `<cols>${cols}</cols>` +
+        `<sheetData>${body}</sheetData>` +
+        '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>' +
+        "</worksheet>"
+      );
+    }
+    const range = `A1:${last}${rows.length + 1}`;
     const header =
       `<row r="1">` +
       columns.map((c, i) => `<c r="${columnName(i)}1" s="${styles.HEADER}" t="inlineStr"><is><t>${esc(c.header)}</t></is></c>`).join("") +
@@ -178,6 +210,7 @@
     const SHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
     const filters = sheets
       .map((sh, i) => {
+        if (sh.layout === "free") return "";
         const range = `$A$1:$${columnName(sh.columns.length - 1)}$${sh.rows.length + 1}`;
         // Excel's own record of the filter range; it's added on save if missing.
         return `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${names[i].replace(/'/g, "''")}'!${range}</definedName>`;
@@ -208,7 +241,7 @@
           `<workbook xmlns="${NS}" xmlns:r="${REL_NS}">` +
           '<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="28800" windowHeight="15000"/></bookViews>' +
           `<sheets>${names.map((n, i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets>` +
-          `<definedNames>${filters}</definedNames>` +
+          (filters ? `<definedNames>${filters}</definedNames>` : "") +
           (formulas ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : "") +
           "</workbook>",
       ],

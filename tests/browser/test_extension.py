@@ -327,6 +327,23 @@ def demo_checks(ext, scheme):
         report("demo: Escape cleans up: no frog, marks or card, and the page HTML is exactly as before",
                not state["frog"] and not state["marks"] and not state["card"] and state["any"] == 0 and after == before, json.dumps(state))
         report("demo: no errors", d.execute_script("return __errors") == [], str(d.execute_script("return __errors")))
+        # The expanded view, remembered in the extension's own storage: the next release opens it.
+        d.find_element("id", "demo-release").click()
+        wait(d, f"!!document.querySelector('.frogbot-card-host') && {CARD}.querySelector('.card:not(.measuring)')", 60)
+        wait(d, "window.__frogbotRunning === false", 30)
+        d.execute_script(f"{CARD}.querySelector('.see-all').click()")
+        time.sleep(0.5)
+        stored = d.execute_async_script("chrome.storage.local.get(null).then(arguments[0])")
+        d.execute_script(f"{CARD}.querySelector('.panel .close').click()")
+        time.sleep(0.5)
+        d.find_element("id", "demo-release").click()
+        reopened = wait(d, f"!!document.querySelector('.frogbot-card-host') && !!{CARD}.querySelector('.panel:not([hidden])')", 60)
+        report("demo: the expanded view is remembered (chrome.storage.local) and opens on the next release",
+               stored.get("expandedView") is True and reopened, json.dumps(stored))
+        d.execute_script(f"{CARD}.querySelector('.panel .collapse').click()")
+        time.sleep(0.3)
+        d.execute_script("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))")
+        time.sleep(0.5)
         # The shortcut on the demo page: extension pages can't be injected into, so the demo runs itself.
         d.execute_script("document.activeElement && document.activeElement.blur()")
         press_shortcut(d)

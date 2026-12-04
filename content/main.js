@@ -423,6 +423,8 @@
     if (cancelled) return;
     await Card.reveal({ origin: Frogbot.mouthPosition(), animate: !reducedMotion() });
     perched = true;
+    // Straight on to the expanded view if that's how the user last left it.
+    if (!cancelled) await Card.restoreView();
   }
 
   // ---- The on-device AI summary ----
@@ -521,7 +523,8 @@
   }
 
   function onKeyDown(event) {
-    if (event.key === "Escape") Frogbot.remove();
+    // Escape: first back from the expanded view to the card, then closes Frogbot.
+    if (event.key === "Escape" && !Card.escape()) Frogbot.remove();
   }
 
   if (debug) console.log("Frogbot here");
@@ -537,7 +540,7 @@
   // The page's own title, structured data and dates give the facts' company, ticker and dates.
   const info = Extract.pageInfo();
   const facts = Facts.buildFacts(targets, blocks, { page: info });
-  const page = { ...Facts.pageIdentity({ ...info, texts: blocks.map((b) => b.text) }), publishedDate: info.publishedDate };
+  const page = { ...Facts.pageIdentity({ ...info, texts: blocks.map((b) => b.text) }), publishedDate: info.publishedDate, title: info.headline || info.title };
   // The rules summary, and the sentences and rows the AI summary is written from (page order).
   const rulesSummary = Summary.rulesSummary(facts);
   // (Not reconciliation table rows: their figures stay out of the summary.)

@@ -29,6 +29,7 @@ SUITES = [
     "test_facts_pages.py",
     "test_card.py",
     "test_card_actions.py",
+    "test_expanded.py",
     "test_summary.py",
     "test_ai_summary.py",
     "test_extension.py",
