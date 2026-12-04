@@ -718,9 +718,9 @@
       expect: [{ display: "$10.2B", vsEstimate: "above", sentiment: "good" }],
     },
     {
-      // A stock move isn't revenue, and isn't against estimates.
+      // A stock move isn't revenue, and isn't against estimates: it's a share move (step 22).
       units: ["The second-quarter revenue forecast fell short of market estimates, yet the company's stock rose 5%."],
-      expect: [{ display: "5%", labelConfidence: "low", vsEstimate: null, direction: "up" }],
+      expect: [{ display: "5%", label: "Shares", vsEstimate: null, direction: "up" }],
     },
     {
       units: ["Our results capped off a record fiscal year, with revenue reaching $416 billion."],
@@ -1275,7 +1275,7 @@
     // ---- Step 21: market moves with a change word get a direction ----
     {
       units: ["Anthropic's shares rose 9% on Thursday morning."],
-      expect: [{ label: "Anthropic's shares", display: "9%", role: "change", direction: "up", period: "Thursday morning" }],
+      expect: [{ label: "Anthropic shares", display: "9%", role: "change", direction: "up", period: "Thursday morning" }],
     },
     {
       units: ["The S&P 500 fell 1.2% on Tuesday."],
@@ -1287,11 +1287,11 @@
     },
     {
       units: ["Anthropic's shares were trading 9% higher on Thursday morning."],
-      expect: [{ label: "Anthropic's shares", display: "9%", role: "change", direction: "up", period: "Thursday morning" }],
+      expect: [{ label: "Anthropic shares", display: "9%", role: "change", direction: "up", period: "Thursday morning" }],
     },
     {
       units: ["Anthropic's shares popped 9% on Thursday morning."],
-      expect: [{ label: "Anthropic's shares", display: "9%", role: "change", direction: "up" }],
+      expect: [{ label: "Anthropic shares", display: "9%", role: "change", direction: "up" }],
     },
     {
       units: ["The Nasdaq edged up 0.3% today."],
@@ -1311,7 +1311,7 @@
     },
     {
       units: ["Anthropic's shares ticked down 0.5% on Thursday afternoon."],
-      expect: [{ label: "Anthropic's shares", display: "0.5%", role: "change", direction: "down", period: "Thursday afternoon" }],
+      expect: [{ label: "Anthropic shares", display: "0.5%", role: "change", direction: "down", period: "Thursday afternoon" }],
     },
 
     // ---- Step 21: the expanded view's sections and short periods ----
@@ -1335,7 +1335,7 @@
     },
     {
       units: ["Shares of Nvidia jumped 4% on Tuesday."],
-      expect: [{ label: "Nvidia shares", section: "market", short: "Tuesday" }],
+      expect: [{ label: "Nvidia shares", section: "market", short: "Tue" }],
     },
     {
       units: ["In the third quarter, we delivered over 486,000 vehicles."],
@@ -1352,6 +1352,84 @@
     {
       units: ["Full-year revenue guidance for fiscal 2027 is $9.5 billion."],
       expect: [{ label: "Guidance: Revenue", short: "FY27" }],
+    },
+
+    // ---- Step 22: a stock's day (Forbes, Anthropic): moves, prices, market cap ----
+    {
+      // "surging over 9%" is a rise; the market cap is a market figure.
+      units: ["Anthropic’s stock hit an all time high on Thursday morning, surging over 9% and reaching a market capitalization of nearly $1.6 trillion—just below Meta’s market cap—shortly after the frontier artificial intelligence lab went public."],
+      expect: [
+        { display: "9%", role: "change", direction: "up", section: "market" },
+        { label: "Market cap", display: "$1.6T", section: "market" },
+      ],
+    },
+    {
+      // $1.6T and $1.58T are the same market cap, one rounded: one fact, the precise figure kept.
+      // "Meta at $1.6 trillion" is Meta's: its own fact, never a source of Anthropic's.
+      units: ["Anthropic’s stock hit an all time high on Thursday morning, surging over 9% and reaching a market capitalization of nearly $1.6 trillion—just below Meta’s market cap—shortly after the frontier artificial intelligence lab went public.", "The surging stock price added billions to the company’s market capitalization, which now sits at about $1.58 trillion as of 2:45 p.m.—just below Meta at $1.6 trillion."],
+      expect: [
+        { display: "9%", role: "change", direction: "up" },
+        { label: "Market cap", display: "$1.58T", sources: 2, section: "market" },
+        { label: "Meta market cap", display: "$1.6T", sources: 1, company: "Meta", section: "market" },
+      ],
+    },
+    {
+      // Two companies with identical figures stay separate.
+      units: ["Apple’s market capitalization was $3.2 trillion on Monday.", "Microsoft’s market capitalization was $3.2 trillion on Monday."],
+      expect: [
+        { label: "Apple market cap", display: "$3.2T", company: "Apple", sources: 1 },
+        { label: "Microsoft market cap", display: "$3.2T", company: "Microsoft", sources: 1 },
+      ],
+    },
+    {
+      units: ["Apple’s revenue was $94.9 billion in Q3 2026.", "Alphabet’s revenue was $94.9 billion in Q3 2026."],
+      expect: [
+        { label: "Revenue", display: "$94.9B", company: "Apple", sources: 1 },
+        { label: "Revenue", display: "$94.9B", company: "Alphabet", sources: 1 },
+      ],
+    },
+    {
+      // ...while the same company's figure, said twice, still merges.
+      units: ["Apple’s revenue was $94.9 billion in Q3 2026.", "In Q3 2026, Apple’s revenue was $94.9 billion."],
+      expect: [{ label: "Revenue", display: "$94.9B", company: "Apple", sources: 2 }],
+    },
+    {
+      // Share prices with their direction from the wording, and the AI lab’s stock named.
+      units: ["Anthropic stock hit an all-time high of $122.90 per share on Thursday morning before paring back, but the AI lab’s stock remained up 6.1% with a price of $118.62 per share as of 2:45 p.m. EST."],
+      expect: [
+        { label: "Anthropic share price", display: "$122.90", direction: "up", period: "Thursday morning", short: "Thu AM", section: "market", card: true },
+        { label: "Anthropic shares", display: "6.1%", role: "change", direction: "up", section: "market", card: true },
+        { label: "Anthropic share price", display: "$118.62", direction: null, section: "market", card: true },
+      ],
+    },
+    {
+      units: ["Anthropic’s stock price ended the day at $97.17 per share, but was volatile for several trading sessions in a row, eventually falling below the $83 IPO price."],
+      expect: [
+        { label: "Anthropic share price", display: "$97.17", direction: null, section: "market", card: true },
+        // "the $83 IPO price": the IPO price, which doesn't move.
+        { label: "IPO price", display: "$83", direction: null, section: "market", card: true },
+      ],
+    },
+    {
+      // "The stock" takes the page's company.
+      units: ["The stock closed at $45.10 a share on Friday."],
+      context: { page: { title: "Reedline Systems stock closes higher", meta: { company: "Reedline Systems Inc." } } },
+      expect: [{ label: "Reedline Systems share price", display: "$45.10", period: "Friday", section: "market" }],
+    },
+    {
+      // Rounded duplicates merge, keeping the precise figure ($483M is $482.6M rounded).
+      units: ["Revenue was $483 million in Q3 2026.", "Revenue for Q3 2026 came to $482.6 million."],
+      expect: [{ label: "Revenue", display: "$482.6M", sources: 2 }],
+    },
+    {
+      // ...but not figures that only look alike ($1.5T isn't $1.58T rounded).
+      units: ["Its market capitalization was $1.5 trillion on Monday.", "Its market capitalization was $1.58 trillion on Monday."],
+      expect: [{ label: "Market cap", display: "$1.5T" }, { label: "Market cap", display: "$1.58T" }],
+    },
+    {
+      // The repurchase is still money, not a share price.
+      units: ["The company repurchased 1.1 million shares for $48.5 million in Q3 2026."],
+      expect: [{ display: "$48.5M", labelConfidence: "low" }],
     },
 
     // ---- Step 19b: UK column headers, split fiscal years, change columns ----

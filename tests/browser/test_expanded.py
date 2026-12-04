@@ -64,7 +64,7 @@ return {
   rect: r && { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height },
   view: { w: document.documentElement.clientWidth, h: innerHeight, iw: innerWidth },
   focus: sr.activeElement ? sr.activeElement.className : null,
-  frogRect: fr && { cx: fr.left + fr.width / 2, cy: fr.top + fr.height / 2 },
+  frogRect: fr && { cx: fr.left + fr.width / 2, cy: fr.top + fr.height / 2, left: fr.left, top: fr.top, right: fr.right, bottom: fr.bottom },
   bg: p ? getComputedStyle(p).backgroundColor : null,
   grip: p ? getComputedStyle(sr.querySelector('.grip')).display : null,
   anims: p ? p.getAnimations().length : 0,
@@ -91,8 +91,12 @@ return {
     mainH: one(r.querySelector('.r-main')), subH: one(r.querySelector('.r-sub')),
     nameLines: lines(r.querySelector('.r-name')), subLines: lines(r.querySelector('.r-sub')),
     cellLines: Math.max(...[...r.querySelectorAll('.r-main > *')].map(lines)),
-    mark: r.querySelector('.r-quote mark') ? r.querySelector('.r-quote mark').textContent : null })),
+    mark: r.querySelector('.r-quote mark') ? r.querySelector('.r-quote mark').textContent : null,
+    chev: r.querySelector('.r-chev') ? getComputedStyle(r.querySelector('.r-chev')).transform : null,
+    hint: r.querySelector(':scope > .hint') ? r.querySelector(':scope > .hint').textContent : null, title: r.title,
+    periodCut: (() => { const p = r.querySelector('.r-period'); return p.scrollWidth > p.clientWidth + 1; })() })),
   tiles: [...sr.querySelectorAll('.tile')].map(t => ({ id: t.dataset.factId, metric: t.querySelector('.t-metric').textContent,
+    src: t.querySelector('.t-src') ? t.querySelector('.t-src').getAttribute('aria-expanded') : null,
     fig: t.querySelector('.t-fig').textContent, h: Math.round(t.getBoundingClientRect().height) })),
   chips: [...sr.querySelectorAll('.chip')].map(c => [c.textContent, c.getAttribute('aria-pressed')]),
   nomatch: !sr.querySelector('.nomatch').hidden,
@@ -188,8 +192,9 @@ def opening_and_closing():
                abs(s["rect"]["right"] - s["view"]["w"]) <= 1 and s["rect"]["top"] == 0 and abs(s["rect"]["height"] - s["view"]["h"]) <= 1 and abs(s["rect"]["width"] - 560) <= 1,
                json.dumps(s["rect"]))
         report("focus moves to its collapse button", s["focus"] == "hbtn collapse", s["focus"])
-        report("the frog perches on the panel's top-left corner",
-               s["frogRect"] and abs(s["frogRect"]["cx"] - (s["rect"]["left"] + 6)) < 4 and s["frogRect"]["cy"] < 60, json.dumps(s["frogRect"]))
+        report("the frog perches at the panel's top-left edge, fully in view",
+               s["frogRect"] and abs(s["frogRect"]["cx"] - (s["rect"]["left"] - 20)) < 4 and s["frogRect"]["top"] >= 0 and s["frogRect"]["left"] >= 0,
+               json.dumps(s["frogRect"]))
         # The page beside it is visible, clickable and scrollable.
         beside = d.execute_script("const e = document.elementFromPoint(200, 400); return [!!e && !e.closest('.frogbot-card-host'), scrollY]")
         d.execute_script("window.scrollBy(0, 300)")
@@ -257,7 +262,7 @@ def remembered_and_resizing():
         stored = d.execute_script("return JSON.parse(sessionStorage.getItem('__frogbotStore') || '{}')")
         report("the width is remembered", stored.get("expandedWidth") == round(w), json.dumps(stored))
         s = d.execute_script(STATE)
-        report("the frog follows the panel's edge as it resizes", s["frogRect"] and abs(s["frogRect"]["cx"] - (s["rect"]["left"] + 6)) < 4, json.dumps([s["frogRect"], s["rect"]["left"]]))
+        report("the frog follows the panel's edge as it resizes", s["frogRect"] and abs(s["frogRect"]["cx"] - (s["rect"]["left"] - 20)) < 4, json.dumps([s["frogRect"], s["rect"]["left"]]))
         click(d, ".panel .close")
 
         # Next run: straight to the expanded view, at the remembered width.
@@ -317,12 +322,15 @@ def contents_and_rows():
                any(x["period"] == "Q4 2026" and x["periodTitle"] == "fourth quarter of 2026" for x in guidance), str([(x["period"], x["periodTitle"]) for x in guidance]))
         report("the prior value under a row", any(x["sub"] == "vs $47.9M in Q3 2025" for x in rows), str([x["sub"] for x in rows]))
 
+        report("every row shows a › chevron and a 'Show source' hint", all(x["chev"] is not None and x["hint"] == "Show source" and x["title"] == "Show source" for x in rows))
+        report("no period is cut off", not any(x["periodCut"] for x in rows), str([x["period"] for x in rows if x["periodCut"]]))
         # Opening a row: its source with the figure marked; one at a time; Show on page.
         ids = [x["id"] for x in rows]
         d.execute_script(f"{CARD}.querySelectorAll('.row')[0].click()")
         r1 = d.execute_script(ROWS)["rows"]
         f0 = facts[ids[0]]
         report("clicking a row shows its source with the figure highlighted", r1[0]["open"] and r1[0]["mark"] == " ".join(f0["raw"].split()), str((r1[0]["open"], r1[0]["mark"], f0["raw"])))
+        report("…and its chevron turns (› to ⌄)", r1[0]["chev"] not in (None, "none") and r1[1]["chev"] == "none", str((r1[0]["chev"], r1[1]["chev"])))
         d.execute_script(f"{CARD}.querySelectorAll('.row')[1].click()")
         r2 = d.execute_script(ROWS)["rows"]
         report("only one row open at a time", not r2[0]["open"] and r2[1]["open"])
@@ -337,11 +345,23 @@ def contents_and_rows():
         key(d, "Enter", "Enter", 13, "\r")
         report("Enter on a focused row opens it", d.execute_script(ROWS)["rows"][2]["open"])
 
+        # A tile's chevron opens its figure's row (with the source) below.
+        d.execute_script(f"{CARD}.querySelectorAll('.row').forEach(r => r.classList.contains('open') && r.click())")
+        d.execute_script(f"{CARD}.querySelectorAll('.tile .t-src')[1].click()")
+        time.sleep(0.4)
+        r3 = d.execute_script(ROWS)
+        tid = r3["tiles"][1]["id"]
+        opened = [x for x in r3["rows"] if x["open"]]
+        inview = d.execute_script(f"const b = {CARD}.querySelector('.pbody').getBoundingClientRect(); const r = {CARD}.querySelector('.row.open').getBoundingClientRect(); return r.top >= b.top - 1 && r.top < b.bottom")
+        report("a tile's chevron opens that figure's row with its source, in view", [x["id"] for x in opened] == [tid] and r3["tiles"][1]["src"] == "true" and inview,
+               str(([x["id"] for x in opened], tid, r3["tiles"][1]["src"], inview)))
+
         # Short periods.
         samples = d.execute_script("""return ['second quarter of fiscal 2027', 'third quarter of 2026', 'first half 2026/27', 'Third Quarter 2026',
-          'fiscal 2026', 'full-year 2026', 'the fourth quarter', 'Q2 FY26', 'Tuesday', 'first half of fiscal 2027'].map(FrogbotFacts.shortPeriod)""")
-        report("short periods: Q2 FY27, Q3 2026, H1 26/27 and the rest",
-               samples == ["Q2 FY27", "Q3 2026", "H1 26/27", "Q3 2026", "FY26", "FY 2026", "Q4", "Q2 FY26", "Tuesday", "H1 FY27"], str(samples))
+          'fiscal 2026', 'full-year 2026', 'the fourth quarter', 'Q2 FY26', 'Tuesday', 'first half of fiscal 2027',
+          'Thursday morning', 'Friday afternoon', 'this week'].map(FrogbotFacts.shortPeriod)""")
+        report("short periods: Q2 FY27, Q3 2026, H1 26/27, Thu AM and the rest",
+               samples == ["Q2 FY27", "Q3 2026", "H1 26/27", "Q3 2026", "FY26", "FY 2026", "Q4", "Q2 FY26", "Tue", "H1 FY27", "Thu AM", "Fri PM", "this week"], str(samples))
     finally:
         d.quit()
 
@@ -541,6 +561,60 @@ def looks_and_motion():
         d.quit()
 
 
+def forbes_page():
+    """Step 22: a stock's day. Market cap merged, share prices labelled, moves with arrows."""
+    if not available("forbes-anthropic"):
+        return
+    for scheme in ("light", "dark"):
+        d = make_driver(1300, 900, reduced=True)
+        try:
+            media(d, scheme, True)
+            start(d, "forbes-anthropic")
+            click(d, ".see-all")
+            time.sleep(0.4)
+            if scheme == "light":
+                r = d.execute_script(ROWS)
+                secs = {s["key"]: s for s in r["sections"]}
+                byid = {x["id"]: x for x in r["rows"]}
+                market = [byid[i] for i in secs.get("market", {}).get("rows", [])]
+                names = [(x["name"], x["fig"].strip()) for x in market]
+                report("forbes: a 'Markets and valuation' section, and no 'Reported results'",
+                       "market" in secs and secs["market"]["title"] == "Markets and valuation" and "results" not in secs, str([(s["key"], s["title"]) for s in r["sections"]]))
+                report("forbes: one market cap row, the precise $1.58T", [n for n in names if n[0] == "Market cap"] == [("Market cap", "$1.58T")], str(names))
+                report("forbes: Meta's $1.6T is its own row (Meta market cap)", ("Meta market cap", "$1.6T") in names, str(names))
+                prices = [n[1] for n in names if n[0] == "Anthropic share price"]
+                report("forbes: the three share prices are labelled, in Markets and valuation", sorted(prices) == sorted(["$122.90", "$118.62", "$97.17"]), str(names))
+                report("forbes: the $83 is the IPO price", ("IPO price", "$83") in names, str(names))
+                moves = {x["fig"].strip(): x["pill"] for x in market if "shares" in x["name"]}
+                report("forbes: the 9% and 6.1% moves have up arrows", moves.get("9%", "").startswith("▲") and moves.get("6.1%", "").startswith("▲"), str(moves))
+                also = [byid[i]["fig"].strip() for i in secs.get("also", {}).get("rows", [])]
+                report("forbes: no share price left in Also caught", not set(also) & {"$122.90", "$118.62", "$97.17", "$83", "6.1%"}, str(also))
+                thu = [x["period"] for x in market if x["periodTitle"] == "Thursday morning"]
+                report("forbes: 'Thursday morning' shows as 'Thu AM', not cut off", thu and all(p == "Thu AM" for p in thu) and not any(x["periodCut"] for x in r["rows"]), str(thu))
+                s = d.execute_script(STATE)
+                report("forbes: the frog is fully in view", s["frogRect"] and s["frogRect"]["top"] >= 0 and s["frogRect"]["left"] >= 0 and s["frogRect"]["right"] <= s["view"]["w"], json.dumps(s["frogRect"]))
+            shot(d, f"forbes-{scheme}")
+            d.execute_script(f"{CARD}.querySelector('.row').click()")
+            time.sleep(0.2)
+            d.execute_script(f"{CARD}.querySelector('.row.open').scrollIntoView({{block: 'center'}})")
+            shot(d, f"forbes-row-source-{scheme}", figures=False)
+        finally:
+            d.quit()
+    # The narrow, full-window layout: the frog sits inside the header, fully visible.
+    d = make_driver(820, 900, reduced=True)
+    try:
+        start(d, "forbes-anthropic")
+        click(d, ".see-all")
+        time.sleep(0.3)
+        s = d.execute_script(STATE)
+        overlap = d.execute_script(f"const i = {CARD}.querySelector('.phead .icon').getBoundingClientRect(); return i.left")
+        report("forbes, narrow window: the frog is fully in view and clear of the header's icon",
+               s["frogRect"]["left"] >= 0 and s["frogRect"]["top"] >= 0 and s["frogRect"]["right"] <= overlap + 2, json.dumps([s["frogRect"], overlap]))
+        shot(d, "forbes-narrow-light", figures=False)
+    finally:
+        d.quit()
+
+
 def other_pages():
     # The news fixture: market moves.
     d = make_driver(1300, 900, reduced=True)
@@ -618,7 +692,7 @@ def other_pages():
 if __name__ == "__main__":
     import sys
 
-    groups = (opening_and_closing, remembered_and_resizing, contents_and_rows, filters_search_sort, narrow_window, exports, looks_and_motion, other_pages)
+    groups = (opening_and_closing, remembered_and_resizing, contents_and_rows, filters_search_sort, narrow_window, exports, looks_and_motion, forbes_page, other_pages)
     only = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--only=")), None)  # --only=other_pages,exports
     for check in groups:
         if only and check.__name__ not in only:

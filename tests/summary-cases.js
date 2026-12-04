@@ -116,12 +116,12 @@
     {
       name: "a share move reads as a move, on a day",
       units: ["Anthropic's shares rose 9% on Thursday morning."],
-      expect: ["Anthropic's shares rose 9% on Thursday morning."],
+      expect: ["Anthropic shares rose 9% on Thursday morning."],
     },
     {
       name: "a share move with 'trading higher' reads as a rise",
       units: ["Anthropic's shares were trading 9% higher on Thursday morning."],
-      expect: ["Anthropic's shares rose 9% on Thursday morning."],
+      expect: ["Anthropic shares rose 9% on Thursday morning."],
     },
     {
       name: "a move this week takes no preposition",

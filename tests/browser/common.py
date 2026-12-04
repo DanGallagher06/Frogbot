@@ -44,6 +44,8 @@ PAGES = {
     "mapping-page": ("test", "mapping.html", {}),
     "tables-page": ("test", "tables.html", {}),
     "news-page": ("test", "news.html", {}),
+    # Five paragraphs of a Forbes article on Anthropic's stock (step 22), saved locally.
+    "forbes-anthropic": ("saved", "forbes-anthropic.html", {"source": "the paragraphs of https://www.forbes.com/sites/zacharyfolk/2026/12/03/anthropic-stock-hits-all-time-high/"}),
     "nvidia-wikipedia": ("saved", "Nvidia - Wikipedia.html", {"source": "https://en.wikipedia.org/wiki/Nvidia"}),
     "apple-wikipedia": ("saved", "Apple Inc. - Wikipedia.html", {"source": "https://en.wikipedia.org/wiki/Apple_Inc."}),
     # The Forbes copy is loaded with its own scripts turned off (they rebuild the page offline).

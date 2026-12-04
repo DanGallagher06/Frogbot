@@ -133,8 +133,29 @@
       text-align: left;
       cursor: pointer;
     }
+    .tile { position: relative; }
     .tile:hover { border-color: var(--accent); }
     .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .t-src {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font: 700 15px/22px system-ui, sans-serif;
+      text-align: center;
+      cursor: pointer;
+    }
+    .t-src:hover { background: var(--row-hover); color: var(--fg); }
+    .t-src:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+    .t-src .chev-glyph { display: inline-block; transition: transform 150ms ease-out; }
+    .t-src[aria-expanded="true"] .chev-glyph { transform: rotate(90deg); }
+    .t-metric { padding-right: 18px; }
     .t-metric { color: var(--muted); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .t-fig { font-size: 21px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .t-fig.long { font-size: 16px; line-height: 25px; }
@@ -227,13 +248,34 @@
     .row[hidden] { display: none; }
     .row:hover { background: var(--row-hover); }
     .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .row { position: relative; }
     .r-main {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto auto 5.6em;
+      grid-template-columns: minmax(0, 1fr) auto auto var(--pw, 5.6em) 12px;
       align-items: baseline;
       gap: 10px;
-      padding: 7px 16px 0;
+      padding: 7px 12px 0 16px;
     }
+    /* Every row that opens shows a chevron (› closed, ⌄ open), and "Show source" on hover or focus. */
+    .r-chev { color: var(--muted); font-weight: 700; font-size: 14px; line-height: 1; text-align: center; transition: transform 150ms ease-out; }
+    .row.open .r-chev { transform: rotate(90deg); color: var(--fg); }
+    .hint {
+      position: absolute;
+      top: 5px;
+      right: 30px;
+      padding: 1px 7px;
+      border-radius: 5px;
+      background: var(--fg);
+      color: var(--bg);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 100ms;
+    }
+    .row:hover:not(.open) > .hint, .row:focus-visible:not(.open) > .hint, .t-src:hover .hint, .t-src:focus-visible .hint { opacity: 1; }
+    .t-src .hint { top: 0; right: 26px; font-family: system-ui, sans-serif; }
     .row:not(.has-sub) .r-main { padding-bottom: 7px; }
     .r-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .r-label { font-weight: 550; }
@@ -253,8 +295,10 @@
     .r-fig .dot.gold { background: var(--gold); }
     .r-fig .dot.blue { background: var(--blue); }
     .r-change { text-align: right; white-space: nowrap; }
-    .r-period { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
-    .r-sub { padding: 0 16px 7px; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* The period column fits the page's longest short period; anything longer wraps at a space,
+       never mid-word. */
+    .r-period { color: var(--muted); font-size: 12px; overflow-wrap: normal; word-break: keep-all; hyphens: none; }
+    .r-sub { padding: 0 34px 7px 16px; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .q {
       display: inline-block;
       width: 14px;
@@ -360,9 +404,11 @@
     @media (max-width: ${FULL_BELOW - 0.02}px) {
       .panel { left: 0; width: auto; border-left: 0; box-shadow: none; }
       .grip { display: none; }
+      /* The frog perches inside the header here, so the header makes room for it. */
+      .phead { padding-left: 74px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .sec-chev, .grip::after { transition: none; }
+      .sec-chev, .grip::after, .r-chev, .t-src .chev-glyph, .hint { transition: none; }
     }
   `;
 
@@ -530,13 +576,15 @@
     const priorText = (f) => (f.prior ? `vs ${f.prior.display}${f.prior.period ? ` in ${short(f.prior.period)}` : ""}` : "");
 
     const { rows } = Facts.cardRows(facts);
+    const tileChevrons = new Map(); // fact -> its tile's chevron
     const headline = rows.filter((r) => r.primary && r.fact.labelConfidence !== "low").slice(0, MAX_TILES).map((r) => r.fact);
     if (headline.length) {
       body.appendChild(el("h3", "block", "Key figures"));
       const tiles = el("div", "tiles");
       for (const f of headline) {
-        const tile = el("button", "tile");
-        tile.type = "button";
+        const tile = el("div", "tile");
+        tile.tabIndex = 0;
+        tile.setAttribute("role", "button");
         tile.dataset.factId = f.id;
         tile.setAttribute("aria-label", `${kit.metricText(f)} ${f.display}: show on the page`);
         const metric = tile.appendChild(el("span", "t-metric", kit.metricText(f)));
@@ -554,6 +602,23 @@
         tile.appendChild(line);
         if (f.prior) tile.appendChild(el("span", "t-prior", priorText(f))).title = priorText(f);
         tile.addEventListener("click", () => kit.jump(f));
+        tile.addEventListener("keydown", (event) => {
+          if (event.target !== tile || (event.key !== "Enter" && event.key !== " ")) return;
+          event.preventDefault();
+          kit.jump(f);
+        });
+        // The chevron opens the figure's row below, with its source.
+        const src = el("button", "t-src");
+        src.type = "button";
+        src.setAttribute("aria-label", `Show the source of ${kit.metricText(f)}`);
+        src.setAttribute("aria-expanded", "false");
+        src.append(el("span", "chev-glyph", "›"), el("span", "hint", "Show source"));
+        src.addEventListener("click", (event) => {
+          event.stopPropagation();
+          showSource(f);
+        });
+        tile.appendChild(src);
+        tileChevrons.set(f, src);
         tiles.appendChild(tile);
       }
       body.appendChild(tiles);
@@ -564,6 +629,7 @@
     const all = groups.flatMap((g) => g.facts);
     const state = { query: "", gaap: null, change: false, hideLow: false, sort: "page" };
     let tools = null;
+    let resetFilters = () => {};
     if (all.length) {
       body.appendChild(el("h3", "block", "All figures"));
       tools = el("div", "tools");
@@ -626,10 +692,38 @@
       });
       syncChips();
       body.appendChild(chips);
+      resetFilters = () => {
+        Object.assign(state, { query: "", gaap: null, change: false, hideLow: false });
+        search.value = "";
+        syncChips();
+        apply();
+      };
     }
 
     // One row per figure, built once; filtering hides rows and sorting reorders them.
     let openRow = null;
+    const factOfRow = new Map(); // row -> fact
+    function setRowOpen(row, open) {
+      row.classList.toggle("open", open);
+      row.setAttribute("aria-expanded", String(open));
+      row.title = open ? "" : "Show source";
+      const chev = tileChevrons.get(factOfRow.get(row));
+      if (chev) chev.setAttribute("aria-expanded", String(open));
+    }
+    // A tile's chevron: open that figure's row (clearing filters that hide it) and bring it into view.
+    function showSource(f) {
+      const s = sections.find((x) => x.rowsByFact.has(f));
+      if (!s) return;
+      const row = s.rowsByFact.get(f);
+      if (row.classList.contains("open")) {
+        row._toggle(false);
+        return;
+      }
+      if (row.hidden) resetFilters();
+      s.open(true);
+      row._toggle(true);
+      row.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
     function sourceBlock(f) {
       const box = el("div", "r-source");
       const quote = el("p", "r-quote");
@@ -680,8 +774,12 @@
         q.setAttribute("aria-label", why.join(". "));
         period.appendChild(q);
       }
-      main.append(name, fig, change, period);
+      const chev = el("span", "r-chev", "›");
+      chev.setAttribute("aria-hidden", "true");
+      main.append(name, fig, change, period, chev);
       row.appendChild(main);
+      row.appendChild(el("span", "hint", "Show source")).setAttribute("aria-hidden", "true");
+      row.title = "Show source";
       if (f.prior) {
         row.classList.add("has-sub");
         row.appendChild(el("div", "r-sub", priorText(f))).title = priorText(f);
@@ -689,16 +787,13 @@
       row.setAttribute("aria-label", `${rowName(f)} ${f.display}${f.period ? `, ${f.period.text}` : ""}: show the source`);
       const source = sourceBlock(f);
       row.appendChild(source);
-      const toggle = () => {
-        const open = !row.classList.contains("open");
-        if (openRow && openRow !== row) {
-          openRow.classList.remove("open");
-          openRow.setAttribute("aria-expanded", "false");
-        }
-        row.classList.toggle("open", open);
-        row.setAttribute("aria-expanded", String(open));
+      const toggle = (force) => {
+        const open = typeof force === "boolean" ? force : !row.classList.contains("open");
+        if (openRow && openRow !== row) setRowOpen(openRow, false);
+        setRowOpen(row, open);
         openRow = open ? row : null;
       };
+      row._toggle = toggle;
       row.addEventListener("click", toggle);
       row.addEventListener("keydown", (event) => {
         if (event.target !== row || (event.key !== "Enter" && event.key !== " ")) return;
@@ -720,6 +815,7 @@
       toggle.append(title, countEl, chev);
       const list = el("div", "sec-rows");
       const rowsByFact = new Map(g.facts.map((f) => [f, buildRow(f)]));
+      for (const [f, r] of rowsByFact) factOfRow.set(r, f);
       for (const r of rowsByFact.values()) list.appendChild(r);
       const setOpen = (open) => {
         sec.classList.toggle("collapsed", !open);
@@ -732,8 +828,10 @@
       h.appendChild(toggle);
       sec.append(h, list);
       body.appendChild(sec);
-      return { g, sec, list, countEl, rowsByFact };
+      return { g, sec, list, countEl, rowsByFact, open: setOpen };
     });
+    const longest = Math.max(0, ...all.map((f) => (f.period ? short(f.period.text).length : 0) + (doubts(f).length ? 2 : 0)));
+    root.style.setProperty("--pw", `${Math.min(Math.max(longest * 0.6 + 0.4, 4), 9.5).toFixed(1)}em`);
     const nomatch = el("p", "nomatch", "No figures match.");
     nomatch.hidden = true;
     body.appendChild(nomatch);
@@ -759,7 +857,7 @@
           const ok = matches(f);
           row.hidden = !ok;
           if (!ok && row === openRow) {
-            row.classList.remove("open");
+            setRowOpen(row, false);
             openRow = null;
           }
           s.list.appendChild(row); // in sort order

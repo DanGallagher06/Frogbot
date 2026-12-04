@@ -184,7 +184,7 @@ so it's tested on its own against hand-written cases:
 | --- | --- | --- |
 | Number detection and sentence splitting | `tests/detect-cases.js` | 228 |
 | Scoring and target picking | `tests/score-cases.js` | 101 |
-| Fact records (labels, periods, direction, company, dates, expanded-view sections) | `tests/facts-cases.js` | 255 |
+| Fact records (labels, periods, direction, company, dates, expanded-view sections) | `tests/facts-cases.js` | 266 |
 | Summary and number checker | `tests/summary-cases.js` | 63 |
 | Held-out set | `tests/holdout-cases.js` | none yet |
 
@@ -251,6 +251,11 @@ Held-out accuracy: to be measured.
   MarketWatch) are already skipped.
 
 ## Roadmap
+
+- **Step 22: expanded view polish.** Chevrons and "Show source" hints on rows that open;
+  rounded duplicates merged ($1.6T and $1.58T), never across companies; share prices and share moves labelled with their
+  company and direction; market cap, valuations and prices in "Markets and valuation"; short
+  weekday periods ("Thu AM"); the frog fully in view on the panel.
 
 - **Step 21: the expanded view.** A panel docked to the right (resizable, remembered) with the
   summary, key figure tiles, every figure in sections (reported results, guidance and outlook,
@@ -621,7 +626,19 @@ the figure (`value`, or `low`/`high` for a range, `type`, `currency`, `scale`, a
   name above a quote ("Ken Murphy, Chief Executive:") is never a qualifier.
 - **sources**: every place the figure was caught. The same figure with the same label, period
   and qualifiers is merged into one record (money within 0.5%, percentages exactly), keeping the
-  most confident copy. Different qualifiers (GAAP vs non-GAAP) are never merged.
+  most confident copy. So is money that's a rounded form of another figure at the precision shown
+  ("$1.6T" and "$1.58T", "$483M" and "$482.6M"): the more precise figure is kept. Different
+  qualifiers (GAAP vs non-GAAP) are never merged, and nor are figures about different companies:
+  a company named right beside a figure ("just below Meta at $1.6 trillion", "Apple’s revenue was")
+  is its subject, and is its company in the exports. Another company's market cap, valuation or
+  IPO price says whose it is ("Meta market cap").
+- **Share prices and share moves**: "hit an all-time high of $122.90 per share", "a price of
+  $118.62", "ended the day at $97.17" are "<Company> share price"; "the stock remained up 6.1%" is
+  "<Company> shares"; "the $83 IPO price" is the IPO price (which has no direction). The company is the stock named earlier in the
+  sentence, else the page's company, else the name the page's other share figures use. A price
+  takes its direction from its wording ("all-time high" up, "a record low" down); a move from its
+  change word ("surging over 9%"). Money next to "shares" that isn't a price ("repurchased 1.1
+  million shares for $48.5 million") stays unlabelled.
 - **direction** (`up`, `down`, `flat` or null) and **directionSource**. If the page doesn't
   make the direction plain, it is null. In order:
   - `changeColumn`: a signed or bracketed value in a table change column ("+8%", "(3)%",
@@ -715,18 +732,24 @@ next time.
 - **Key figures**: up to 6 tiles for the card's headline rows: the metric, the figure, a change
   pill (green when good for that metric, red when bad, grey when neutral or unknown), the period
   and the prior value ("vs $422.6M in Q3 2025"). A tile jumps to its figure.
-- **All figures**, in sections with counts: Reported results, Guidance and outlook, Market moves,
-  Operations, Estimates and comparisons, and Also caught (collapsed to start). Empty sections
-  are hidden. Each row shows the metric with its qualifiers as small tags (GAAP, non-GAAP,
+- **All figures**, in sections with counts: Reported results, Guidance and outlook, Markets and
+  valuation (index and share moves, share prices, market cap, valuations, IPO prices, yields:
+  never reported results), Operations, Estimates and comparisons, and Also caught (collapsed to
+  start). Empty sections are hidden. Each row shows the metric with its qualifiers as small tags (GAAP, non-GAAP,
   diluted, a segment), the figure, the change pill, the period in short form ("Q2 FY27", "H1
-  26/27"; the full text is the tooltip) and the prior value under it, and never takes more than
-  two lines. A "?" marks an inferred period or a guessed label, with the reason as its tooltip.
-  Clicking a row shows its source sentence or table row with the figure highlighted, and a
-  "Show on page" button; one row is open at a time.
+  26/27", "Thu AM"; the full text is the tooltip) and the prior value under it, and never takes
+  more than two lines. The period column fits the page's longest short period; a period is never
+  cut mid-word. A "?" marks an inferred period or a guessed label, with the reason as its tooltip.
+  Every row that opens shows a chevron on the right (› closed, ⌄ open) and "Show source" on hover
+  or keyboard focus. Clicking a row shows its source sentence or table row with the figure
+  highlighted, and a "Show on page" button; one row is open at a time. A tile's chevron opens its
+  figure's row below.
 - **Search, filters and sort**: search by metric, figure or source text; chips for All, GAAP and
   Non-GAAP (only when the page has both), Has change and Hide low confidence; and Page order,
   Biggest change or Metric A–Z. They apply within each section, and the counts follow.
 - **Export** menu: Download Excel, Download CSV, Copy table and Copy summary.
+- **The frog** perches at the panel's top-left edge, fully in view (inside the header when the
+  panel fills the window).
 - **Escape** closes the export menu, then goes back to the card; another Escape closes Frogbot.
   × closes everything. The panel shares the card's shadow root and clean-up, follows dark mode,
   and doesn't slide in with reduced motion.

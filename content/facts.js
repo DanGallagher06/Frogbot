@@ -64,11 +64,15 @@
     {
       moves: true,
       prices: true,
-      re: /\b[Ss]hares of ((?:[A-Z][\w&.'’-]*)(?:\s+[A-Z][\w&.'’-]*){0,2})|\b([A-Z][\w&.'’-]*(?:\s+[A-Z][\w&.'’-]*){0,2}?)(?:['’]s)?\s+(?:shares|stock)\b|\b(?:[Ss]hare|[Ss]tock) price\b|\b(?:[Tt]he|[Ii]ts|[Tt]heir) (?:stock|shares)\b/g,
-      label: (m) => {
+      shares: true,
+      // "Shares of Nvidia", "Nvidia shares", "Anthropic’s stock (price)", "the stock", "the AI
+      // lab’s stock". A price ("$122.90 per share", "a price of $118.62") is "<Name> share price".
+      re: /\b[Ss]hares of ((?:[A-Z][\w&.'’-]*)(?:\s+[A-Z][\w&.'’-]*){0,2})|\b([A-Z][\w&.'’-]*(?:\s+[A-Z][\w&.'’-]*){0,2}?)(?:['’]s)?\s+(?:shares|stock)(?:\s+price)?\b|\b(?:[Ss]hare|[Ss]tock) price\b|\b(?:[Tt]he|[Ii]ts|[Tt]heir)\s+(?:[\w-]+\s+){0,2}?(?:[\w-]+['’]s\s+)?(?:stock|shares)(?:\s+price)?\b/g,
+      label: (m, price) => {
         const name = cleanName(collapse(m[1] || m[2] || ""));
-        if (/\bprice\b/i.test(m[0])) return "Share price";
-        return name && !/^(?:The|Its|Their|Class|Common)$/i.test(name) ? `${name} shares` : "Shares";
+        const named = name && !/^(?:The|Its|Their|Class|Common|A|An)$/i.test(name);
+        if (price) return named ? `${name.replace(/['’]s$/, "")} share price` : "Share price";
+        return named ? `${name.replace(/['’]s$/, "")} shares` : "Shares";
       },
     },
     { prices: true, re: /\b(?:initial public offering|IPO|offering|listing)(?:\s*\(IPO\))?\s+price\b|\bpriced (?:its |the )?(?:IPO|shares|offering) at\b/gi, label: () => "IPO price" },
@@ -76,23 +80,49 @@
   ];
 
   // The market term ending closest before `pos` within [from, pos), for a figure of this type.
-  function marketTermBefore(text, from, pos, type) {
+  // pricey: the words make the figure a share price ("$122.90 per share", "a price of", "at",
+  // "below"); without them, money next to "Nvidia shares" isn't a price ("repurchased 1.1
+  // million shares for $48.5 million"). sharesOnly: only the shares/stock terms.
+  const PRICE_WORDS = /\b(?:price of|priced at|high of|low of|at|below|above|under|past|to)\s+(?:the\s+|a\s+|an\s+|its\s+)?(?:about\s+|around\s+|nearly\s+|roughly\s+)?$/i;
+  function marketTermBefore(text, from, pos, type, pricey = false, sharesOnly = false) {
     const move = type === "percent" || type === "percentagePoints" || type === "basisPoints";
     const price = type === "money" || type === "perShare";
     const slice = text.slice(from, pos);
     let best = null;
     for (const t of MARKET_TERMS) {
       if (!((move && t.moves) || (price && t.prices))) continue;
+      if (sharesOnly && !t.shares) continue;
       t.re.lastIndex = 0;
       for (const m of slice.matchAll(t.re)) {
-        // Money next to "Nvidia shares" isn't a price; only "share price" is.
-        if (price && !move && t.moves && !/\bprice\b/i.test(m[0])) continue;
+        if (price && !move && t.moves && !/\bprice\b/i.test(m[0]) && !(t.shares && (type === "perShare" || pricey))) continue;
         const end = m.index + m[0].length;
-        if (!best || end > best.end) best = { label: t.label(m), start: from + m.index, end: from + end, length: m[0].length, market: true };
+        if (!best || end > best.end) best = { label: t.label(m, price && t.shares), start: from + m.index, end: from + end, length: m[0].length, market: true };
       }
     }
     return best;
   }
+  // The company a figure is about, when the words right around it name one: "just below Meta at
+  // $1.6 trillion", "Meta’s market cap of $1.6T", "Alphabet’s revenue was $94.9B". Repeats of a
+  // figure only merge for the same subject, so two companies' figures never become one.
+  const SUBJECT_STOP = /^(?:The|This|That|These|Those|It|Its|Their|Our|We|A|An|In|On|At|For|By|As|And|But|Or|Of|To|With|From|After|Before|While|Shares?|Stock|Revenues?|Sales|Net|Gross|Operating|Total|Diluted|Basic|Adjusted|Comparable|Organic|Reported|Free|Cash|Market|GAAP|IFRS|EPS|IPO|EBITDA|EBIT|Q[1-4]|FY\d*|H[12]|Fiscal|Full|Third|Second|First|Fourth|January|February|March|April|May|June|July|August|September|October|November|December|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|EST|ET|GMT|UK|US|U\.S\.|Guidance|Outlook)$/;
+  const NAME = String.raw`([A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*){0,2})`;
+  const SUBJECT_AT = new RegExp(String.raw`\b${NAME}(?:['’]s)?\s+(?:at|was|were|is|stood at|sits at|ended at|closed at|reached|hit|valued at)\s+(?:about\s+|nearly\s+|around\s+|roughly\s+|almost\s+|approximately\s+|over\s+)?$`);
+  const SUBJECT_OWNS = new RegExp(String.raw`\b${NAME}['’]s\s+$`);
+  function subjectOf(text, cs, pos, term) {
+    const named = (m) => {
+      if (!m) return null;
+      const name = collapse(m[1]);
+      return name.split(" ").some((w) => SUBJECT_STOP.test(w)) ? null : name;
+    };
+    return named(text.slice(cs, pos).match(SUBJECT_AT)) || (term && term.start >= cs ? named(text.slice(cs, term.start).match(SUBJECT_OWNS)) : null);
+  }
+  // "the $83 IPO price": the term follows the figure.
+  const IPO_AFTER = /^\s*(?:IPO|initial public offering|offering|listing)\s+price\b/i;
+
+  // A share price's direction from its wording: "hit an all-time high of $122.90" (up), "a
+  // record low of" (down).
+  const PRICE_HIGH = /\b(?:all[\s-]time|record|new|fresh|52[\s-]week)\s+highs?\b[^.;,]{0,20}$/i;
+  const PRICE_LOW = /\b(?:all[\s-]time|record|new|fresh|52[\s-]week)\s+lows?\b[^.;,]{0,20}$/i;
 
   const TOPIC_OF_LABEL = {
     Revenue: "revenue/sales",
@@ -131,7 +161,7 @@
   const WHEN_TYPES = new Set(["period", "date", "year"]);
   const POINTS_OR_PERCENT = new Set(["percent", "basisPoints", "percentagePoints"]);
   const CHANGE_BEFORE =
-    /\b(?:up|down|rose|rise|fell|fall|grew|grow|increased?|decreased?|declined?|jumped|climbed|slipped|gained|lost|expanded|contracted|improved|widened|narrowed|dropped|surged|soared|plunged|slid|raised|cut|lowered|boosted|trimmed|added|rallied|tumbled|slumped|sank|shed|retreated|advanced|popped|spiked|rocketed|skyrocketed|leapt|leaped|rebounded|dipped|tanked|sagged|by|increase of|decrease of|decline of|growth(?: rate)? of|gain of|drop of|rise of|(?:increase|decrease|decline|growth|gain|drop|rise) (?:was|were|is)(?:\s+at)?)\s+(?:by\s+)?(?:about\s+|approximately\s+|roughly\s+|nearly\s+|almost\s+|more than\s+)?$/i;
+    /\b(?:up|down|rose|rise|fell|fall|grew|grow|increased?|decreased?|declined?|jumped|climbed|slipped|gained|lost|expanded|contracted|improved|widened|narrowed|dropped|surged|soared|plunged|slid|raised|cut|lowered|boosted|trimmed|added|rallied|tumbled|slumped|sank|shed|retreated|advanced|popped|spiked|rocketed|skyrocketed|leapt|leaped|rebounded|dipped|tanked|sagged|surging|soaring|jumping|climbing|rising|rallying|gaining|popping|spiking|rebounding|falling|sliding|tumbling|slumping|sinking|plunging|dropping|dipping|tanking|by|increase of|decrease of|decline of|growth(?: rate)? of|gain of|drop of|rise of|(?:increase|decrease|decline|growth|gain|drop|rise) (?:was|were|is)(?:\s+at)?)\s+(?:by\s+)?(?:about\s+|approximately\s+|roughly\s+|nearly\s+|almost\s+|more than\s+|over\s+|just over\s+|just under\s+|under\s+|around\s+|some\s+|less than\s+|close to\s+)?$/i;
   const CHANGE_AFTER = /^\s*(?:(?:year|quarter)[\s-](?:over|on)[\s-](?:year|quarter)|sequential(?:ly)?\b|from\b|higher|lower|increase|decrease|growth|rise|gain|jump|drop|decline)/i;
   const CHANGE_HEADER = /\b(?:change|chg|q\/q|y\/y|yoy|qoq|growth|vs\.?|increase|decrease|%)\b|%/i;
   // Estimates: "Analysts expected revenue of $10.2B" (an analyst subject, no comma between),
@@ -146,8 +176,8 @@
   // Direction (step 11). A word must make the direction plain; anything else gives none.
   // "Flip" words change meaning with their subject ("the loss narrowed", "the decline
   // eased"), so for now they give no direction either.
-  const UP_WORD = /^(?:rose|rise|rises|rising|grew|grow|grows|growing|growth|increased|increase|increases|increasing|jumped|jump|jumps|climbed|climb|climbs|surged|surge|surges|gained|gain|gains|improved|improve|improves|expanded|expand|expands|up|higher|beat|beats|topped|tops|exceeded|exceeds|record|added|adds|rallied|rally|rallies|advanced|advances|soared|soars|popped|pops|spiked|spikes|rocketed|skyrocketed|leapt|leaped|rebounded|rebounds)$/i;
-  const DOWN_WORD = /^(?:fell|fall|falls|falling|declined|decline|declines|declining|decreased|decrease|decreases|dropped|drop|drops|slipped|slips|slid|slide|slides|shrank|shrink|shrinks|shrunk|contracted|contracts|contraction|down|lower|missed|miss|misses|tumbled|tumbles|slumped|slumps|lost|loses|shed|sheds|sank|sinks|plunged|plunges|retreated|retreats|dipped|dips|tanked|tanks|sagged|sags)$/i;
+  const UP_WORD = /^(?:rose|rise|rises|rising|grew|grow|grows|growing|growth|increased|increase|increases|increasing|jumped|jump|jumps|climbed|climb|climbs|surged|surge|surges|gained|gain|gains|improved|improve|improves|expanded|expand|expands|up|higher|beat|beats|topped|tops|exceeded|exceeds|record|added|adds|rallied|rally|rallies|advanced|advances|soared|soars|popped|pops|spiked|spikes|rocketed|skyrocketed|leapt|leaped|rebounded|rebounds|surging|soaring|jumping|climbing|rallying|gaining|advancing|popping|spiking|rebounding|leaping)$/i;
+  const DOWN_WORD = /^(?:fell|fall|falls|falling|declined|decline|declines|declining|decreased|decrease|decreases|dropped|drop|drops|slipped|slips|slid|slide|slides|shrank|shrink|shrinks|shrunk|contracted|contracts|contraction|down|lower|missed|miss|misses|tumbled|tumbles|slumped|slumps|lost|loses|shed|sheds|sank|sinks|plunged|plunges|retreated|retreats|dipped|dips|tanked|tanks|sagged|sags|sliding|tumbling|slumping|sinking|plunging|dropping|dipping|tanking|shedding|losing|retreating|slipping)$/i;
   const FLAT_WORD = /^(?:unchanged|flat|steady|stable)$/i;
   const FLIP_WORD = /^(?:narrowed|narrowing|narrows|widened|widening|widens|eased|easing|eases|moderated|moderating|softened|softening|slowed|slowing|slows|deepened|deepening|accelerated|accelerating|decelerated|decelerating)$/i;
   const NEGATION = /^(?:not|no|never|without|failed|fail|fails|longer|cannot)$|n['’]t$/i;
@@ -354,6 +384,26 @@
 
   // Same figure for merging: money compares significant digits within 0.5% (a table's
   // "$46,743" in millions is "$46.7 billion"); everything else must match exactly.
+  // The size of the last digit a money figure shows: "$1.6T" -> 0.1T, "$482.6M" -> 0.1M, "$83" -> 1.
+  const SHOWN_SCALE = { T: 1e12, B: 1e9, M: 1e6, K: 1e3 };
+  function shownStep(f) {
+    const m = String(f.display || "").split(/\s+±/)[0].match(/(\d[\d,]*)(?:\.(\d+))?\s*([TBMK])?(?![\w.])/);
+    if (!m) return null;
+    return (SHOWN_SCALE[m[3]] || 1) / 10 ** (m[2] ? m[2].length : 0);
+  }
+  // Of two money figures, the more precise one when the other is it rounded to the precision
+  // shown ($1.58T is $1.6T to one decimal); else null.
+  function roundedTwin(a, b) {
+    const money = (t) => t === "money" || t === "perShare";
+    if (!money(a.type) || !money(b.type) || (a.currency || null) !== (b.currency || null)) return null;
+    if (a.low != null || b.low != null || typeof a.value !== "number" || typeof b.value !== "number") return null;
+    const sa = shownStep(a);
+    const sb = shownStep(b);
+    if (!sa || !sb || sa === sb) return null;
+    const [coarse, fine, step] = sa > sb ? [a, b, sa] : [b, a, sb];
+    return Math.abs(Math.round(fine.value / step) * step - coarse.value) < step * 1e-6 ? fine : null;
+  }
+
   function sameFigure(a, b) {
     const group = (t) => (t === "money" || t === "perShare" ? "money" : t);
     if (group(a.type) !== group(b.type)) return false;
@@ -528,7 +578,15 @@
       if (n.operational) term = { label: n.operational, start: n.start, end: n.start, length: 0, operational: true };
       // A market figure ("Shares of Nvidia jumped 4%", "S&P 500 futures added 0.7%") when its
       // market term is nearer than any company metric in the clause.
-      const market = !n.operational && !isShare ? marketTermBefore(text, cs, n.start, n.type) : null;
+      const pricey = PRICE_WORDS.test(text.slice(cs, n.start)) || /^\s*(?:per|a) share\b/i.test(after);
+      let market = !n.operational && !isShare ? marketTermBefore(text, cs, n.start, n.type, pricey) : null;
+      const ipoAfter = !n.operational && (n.type === "money" || n.type === "perShare") && IPO_AFTER.test(after);
+      if (ipoAfter) market = { label: "IPO price", start: n.start, end: n.start + 0.5, length: 0, market: true, fixedPrice: true };
+      // A price with no term in its clause takes the stock named earlier in the sentence
+      // ("Anthropic’s stock price ended at $97.17, ..., eventually falling below the $83").
+      if (!market && !n.operational && !isShare && pricey && (n.type === "money" || n.type === "perShare") && !termBefore(text, cs, n.start)) {
+        market = marketTermBefore(text, 0, n.start, n.type, true, true);
+      }
       if (market && (!term || market.end > term.end)) term = market;
       if (!term) {
         // A clause about the stock doesn't borrow an earlier clause's metric ("revenue
@@ -645,10 +703,14 @@
           else f._dirBlocked = true;
         } else if (words.blocked) f._dirBlocked = true;
         else if (words.direction) setDirection(f, words.direction, "verb");
+        else if (term && term.market && PRICE_HIGH.test(near)) setDirection(f, "up", "verb");
+        else if (term && term.market && PRICE_LOW.test(near)) setDirection(f, "down", "verb");
         else {
           const other = fromToPartner(text, groups, group, cs, ce);
           if (other && comparable(n, other)) setDirection(f, compare(n.value, other.value), "fromTo");
         }
+        // An IPO price is fixed: the stock falling below it doesn't move it.
+        if (term && term.fixedPrice) setDirection(f, null, null);
       }
       // Against estimates: the words must be about this figure, so after it, or before it
       // with no comma in between ("Revenue beat estimates at $10B", not "earnings were above
@@ -661,6 +723,12 @@
 
       f._labelSource = labelSource;
       f._clause = ci;
+      f._subject = subjectOf(text, cs, n.start, term);
+      // Another company's market cap, valuation or IPO price says whose: "Meta market cap".
+      if (f._subject && /^(?:Market cap|Valuation|IPO price)$/.test(f.label)) {
+        f.label = `${f._subject} ${f.label.charAt(0).toLowerCase()}${f.label.slice(1)}`.replace(/ iPO /, " IPO ");
+        f._base = f.label;
+      }
       facts.push(f);
     });
 
@@ -1090,24 +1158,28 @@
     }
 
     // Merge repeats: same figure, label, qualifiers, period and role. Keep the best-labelled
-    // record (highest confidence; prose before table on ties) and list every source.
+    // record (highest confidence; prose before table on ties) and list every source. A figure
+    // that's a rounded form of another ($1.6T and $1.58T, $483M and $482.6M) is a repeat too, and
+    // the more precise one is kept.
     const kept = [];
     for (const f of all) {
-      const twin = kept.find(
-        (k) =>
-          k.label.toLowerCase() === f.label.toLowerCase() &&
-          k.role === f.role &&
-          k.qualifiers.join("|").toLowerCase() === f.qualifiers.join("|").toLowerCase() &&
-          periodKey(k.period) === periodKey(f.period) &&
-          sameFigure(k, f)
-      );
+      const alike = (k) =>
+        (k._subject || null) === (f._subject || null) &&
+        k.label.toLowerCase() === f.label.toLowerCase() &&
+        k.role === f.role &&
+        k.qualifiers.join("|").toLowerCase() === f.qualifiers.join("|").toLowerCase() &&
+        periodKey(k.period) === periodKey(f.period);
+      const twin = kept.find((k) => alike(k) && sameFigure(k, f)) || kept.find((k) => alike(k) && roundedTwin(k, f));
+      // Of a rounded pair, the more precise figure wins.
+      const precise = twin ? roundedTwin(twin, f) : null;
       if (!twin) {
         kept.push(f);
         continue;
       }
       // (A reconciliation table's copy never wins: the figure's own statement keeps it on the card.)
-      const better =
-        Boolean(twin.reconciliation) !== Boolean(f.reconciliation)
+      const better = precise
+        ? precise === f
+        : Boolean(twin.reconciliation) !== Boolean(f.reconciliation)
           ? Boolean(twin.reconciliation)
           : CONFIDENCE_RANK[f.confidence] > CONFIDENCE_RANK[twin.confidence] ||
             (CONFIDENCE_RANK[f.confidence] === CONFIDENCE_RANK[twin.confidence] && f.kind === "sentence" && twin.kind === "row");
@@ -1153,6 +1225,28 @@
     // The stat card shows levels, guidance and changes with no level to sit beside, when the
     // label is a real one. Linked changes show with their level; snippet labels go in the
     // card's "Also caught" section.
+    // A bare "Shares" or "Share price" ("the stock remained up 6.1%") takes a company: the stock
+    // named earlier in its sentence, else the page's company, else the name the page's other
+    // share figures use most.
+    const NAMED_STOCK = /\b[Ss]hares of ((?:[A-Z][\w&.-]*)(?:\s+[A-Z][\w&.-]*){0,2})|\b([A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*){0,2}?)(?:['’]s)?\s+(?:shares|stock)\b/g;
+    const nameCounts = new Map();
+    for (const f of kept) {
+      const m = f.topic === "market" && f.label.match(/^(.+?)(?:['’]s)? (?:shares|share price)$/);
+      if (m) nameCounts.set(m[1], (nameCounts.get(m[1]) || 0) + 1);
+    }
+    const usual = [...nameCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+    const shortCompany = (c) => (c ? c.replace(/,?\s+(?:Inc\.?|Corp\.?|Corporation|PBC|plc|PLC|Ltd\.?|Limited|Holdings|Group|Co\.?|N\.V\.|S\.A\.|AG|SE)$/, "") : null);
+    for (const f of kept) {
+      if (f.topic !== "market" || !/^(?:Shares|Share price)$/.test(f.label)) continue;
+      const named = [...String(f.sentence || "").matchAll(NAMED_STOCK)]
+        .map((m) => cleanName(collapse(m[1] || m[2] || "")))
+        .filter((n) => n && !/^(?:The|Its|Their|Class|Common|A|An)$/i.test(n));
+      const name = named[0] || shortCompany(page.company) || (usual && usual[0]);
+      if (!name) continue;
+      f.label = f.label === "Shares" ? `${name} shares` : `${name} share price`;
+      f._base = f.label;
+    }
+
     for (const f of kept) {
       const roleOk = f.role === "level" || f.role === "guidance" || (f.role === "change" && !f.linkedTo);
       f.showOnCard = f.labelConfidence !== "low" && roleOk && !f.priorPeriod && !f.reconciliation;
@@ -1167,6 +1261,11 @@
       const own = companyIn(f.sentence);
       f.company = own ? own.company : page.company;
       f.ticker = own ? own.ticker : page.ticker;
+      // A figure about another company named beside it ("Meta at $1.6 trillion") is that company's.
+      if (f._subject && !(f.company && f.company.toLowerCase().startsWith(f._subject.toLowerCase()))) {
+        f.company = f._subject;
+        f.ticker = null;
+      }
     }
     const internal = new Set(["kind", "perShare", "signed"]);
     return kept.map((f) => Object.fromEntries(Object.entries(f).filter(([k]) => !k.startsWith("_") && !internal.has(k))));
@@ -1540,8 +1639,10 @@
 
   // A period in short form for the expanded view: "second quarter of fiscal 2027" -> "Q2 FY27",
   // "third quarter of 2026" -> "Q3 2026", "first half 2026/27" -> "H1 26/27", "full-year 2026"
-  // -> "FY 2026". Anything else is left as written ("Tuesday", "26 weeks to 24 August 2026").
+  // -> "FY 2026", "Thursday morning" -> "Thu AM". Anything else is left as written ("this week",
+  // "26 weeks to 24 August 2026").
   const SHORT_ORDINAL = { first: 1, second: 2, third: 3, fourth: 4 };
+  const SHORT_TIME = { morning: "AM", afternoon: "PM", evening: "PM" };
   function shortPeriod(text) {
     if (!text) return "";
     return String(text)
@@ -1553,6 +1654,8 @@
       .replace(/\bfiscal(?:\s+year)?\s+(?:19|20)(\d{2})\b(?!\/)/gi, (_, yy) => `FY${yy}`)
       .replace(/\b(Q[1-4]|H[12]|FY)\s+of\s+(?:the\s+)?/g, "$1 ")
       .replace(/\b(Q[1-4]|H[12]|FY)\s+(?:19|20)(\d{2})\/(\d{2})\b/g, "$1 $2/$3")
+      .replace(/\b(Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)day(?:\s+(morning|afternoon|evening))?\b/gi,
+        (_, d, t) => `${d.slice(0, 3)}${t ? ` ${SHORT_TIME[t.toLowerCase()]}` : ""}`)
       .replace(/\s+/g, " ");
   }
 
@@ -1561,14 +1664,16 @@
   const VIEW_SECTIONS = [
     ["results", "Reported results"],
     ["guidance", "Guidance and outlook"],
-    ["market", "Market moves"],
+    ["market", "Markets and valuation"],
     ["operations", "Operations"],
     ["estimates", "Estimates and comparisons"],
     ["also", "Also caught"],
   ];
+  // Market cap, valuations, share prices, index levels and yields: markets, never results.
+  const MARKET_LABEL = /\b(?:market cap|valuation|IPO price|shares|share price|yield|futures)$/i;
   function viewSection(f) {
     if (f.role === "guidance") return "guidance";
-    if (f.topic === "market") return "market";
+    if (f.topic === "market" || (f.labelConfidence !== "low" && MARKET_LABEL.test(f.metric || f.label))) return "market";
     if (f.topic === "operations") return "operations";
     if (f.role === "estimate" || f.vsEstimate) return "estimates";
     return "results";

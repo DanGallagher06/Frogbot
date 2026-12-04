@@ -402,6 +402,9 @@
   // The frog hops to the bottom-right corner, perches on the card's top-left corner and
   // drops the card from its mouth. Both stay put while the page scrolls.
   function perchOn(rect) {
+    if (Card.isExpanded()) {
+      return { x: Math.max(rect.left - FROG_SIZE / 3, FROG_SIZE / 2 + 4), y: rect.top + FROG_SIZE / 2 + 10 };
+    }
     return {
       x: Math.max(rect.left + CARD_PERCH.dx, FROG_SIZE / 2 + 4),
       y: Math.max(rect.top + CARD_PERCH.dy, FROG_SIZE / 2 + 4),
