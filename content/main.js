@@ -79,8 +79,17 @@
 
   // With ?frogbot-fixed in the URL, test pages use their hand-placed data-frogbot-target
   // elements instead of scoring (handy for checking the hop animation on its own).
+  // A test hook: ?frogbot-fixed hops to the elements marked data-frogbot-target, in order. Only
+  // for the test suites, which inject these scripts straight into the page; running as the
+  // extension (chrome.runtime.id is set in its isolated world) a page can't trigger it.
   function fixedTargets() {
-    if (!new URLSearchParams(location.search).has("frogbot-fixed")) return null;
+    let inExtension = false;
+    try {
+      inExtension = Boolean(typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id);
+    } catch {
+      inExtension = false;
+    }
+    if (inExtension || !new URLSearchParams(location.search).has("frogbot-fixed")) return null;
     const marked = [...document.querySelectorAll("[data-frogbot-target]")];
     if (!marked.length) return null;
     return marked
@@ -515,7 +524,7 @@
     if (event.key === "Escape") Frogbot.remove();
   }
 
-  console.log("Frogbot here");
+  if (debug) console.log("Frogbot here");
 
   const started = performance.now();
   const container = Extract.findMainContainer();
@@ -560,6 +569,7 @@
   run(targets).catch((error) => {
     if (!cancelled) window.__frogbotRunning = false;
     // Removing the frog mid-animation rejects with AbortError; that's expected.
+    // A genuine crash still logs (the only console output outside debug mode).
     if (!cancelled && error.name !== "AbortError") console.error("Frogbot:", error);
   });
 })();

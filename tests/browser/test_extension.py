@@ -16,6 +16,9 @@ links); the options page (the debug toggle, stored and used by the next run). Sc
 page, light and dark, go to test-pages/local/screens/.
 
     uv run --with selenium python tests/browser/test_extension.py
+
+Set FROGBOT_EXTENSION_DIR to an unpacked copy of the store package (tools/package.py's zip,
+extracted) to run these checks against what will ship; the test pages still come from the repo.
 """
 
 import csv
@@ -40,7 +43,9 @@ from selenium.webdriver.chrome.options import Options
 
 from common import ROOT, SCREENS, finish, report, skip
 
-MANIFEST = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
+# The extension under test: the repo, or an extracted store package.
+EXT = pathlib.Path(os.environ.get("FROGBOT_EXTENSION_DIR") or ROOT).resolve()
+MANIFEST = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
 VERSION = MANIFEST["version"]
 SHORTCUT = MANIFEST["commands"]["release-frog"]["suggested_key"]["default"]
 CARD = "document.querySelector('.frogbot-card-host').shadowRoot"
@@ -93,8 +98,8 @@ def make_driver(profile, scheme="light", downloads=None):
     o.add_argument("--headless=new")
     o.add_argument("--window-size=1300,1000")
     o.add_argument(f"--user-data-dir={profile}")
-    o.add_argument(f"--load-extension={ROOT}")
-    o.add_argument(f"--disable-extensions-except={ROOT}")
+    o.add_argument(f"--load-extension={EXT}")
+    o.add_argument(f"--disable-extensions-except={EXT}")
     o.add_experimental_option("excludeSwitches", ["disable-extensions"])
     try:
         d = webdriver.Chrome(options=o)
@@ -192,7 +197,7 @@ run(fake, () => {}, { release: async () => ({ ok: true }) });
 
 def handler_check(d):
     """The reasons for which background.js's onInstalled handler opens the welcome page."""
-    return d.execute_async_script(HANDLER, (ROOT / "background.js").read_text(encoding="utf-8"))
+    return d.execute_async_script(HANDLER, (EXT / "background.js").read_text(encoding="utf-8"))
 
 
 def install_checks(profile):
@@ -255,8 +260,10 @@ def welcome_checks(ext, scheme):
             report("welcome: the demo GIF loads, and the pin illustration is drawn in SVG", info["gif"] and info["pinArt"])
             report(f"welcome: shows the current shortcut ({SHORTCUT}) and the version", info["shortcut"] == SHORTCUT and info["version"] == f"Version {VERSION}",
                    f"{info['shortcut']!r} {info['version']!r}")
-            report("welcome: links to GitHub, Issues and the export format doc",
-                   info["links"] == ["https://github.com/DanGallagher06/Frogbot", "https://github.com/DanGallagher06/Frogbot/issues",
+            report("welcome: links to the website, GitHub, a new issue, the privacy policy and the export format doc",
+                   info["links"] == ["https://dangallagher06.github.io/Frogbot/", "https://github.com/DanGallagher06/Frogbot",
+                                     "https://github.com/DanGallagher06/Frogbot/issues/new",
+                                     "https://dangallagher06.github.io/Frogbot/privacy.html",
                                      "https://github.com/DanGallagher06/Frogbot/blob/main/docs/export-format.md"], str(info["links"]))
             report("welcome: privacy in two lines", "only runs" in info["privacy"] and "Nothing leaves your browser" in info["privacy"], info["privacy"][:120])
         screenshot(d, f"welcome-{scheme}")

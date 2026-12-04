@@ -1204,6 +1204,74 @@
       context: Q3,
       expect: [{ label: "Online revenue", display: "£500M" }],
     },
+    // ---- Step 20: first-person company guidance ----
+    {
+      units: ["We expect revenue of $5.2 billion to $5.4 billion for the full year."],
+      expect: [{ label: "Guidance: Revenue", display: "$5.2B–$5.4B", role: "guidance", card: true }],
+    },
+    {
+      units: ["For the fourth quarter, we now expect revenue of approximately $1.2 billion."],
+      expect: [{ label: "Guidance: Revenue", display: "$1.2B", role: "guidance", period: "fourth quarter" }],
+    },
+    {
+      units: ["We see capital expenditures of about $40 billion next year."],
+      expect: [{ label: "Guidance: Capital expenditure", display: "$40B", role: "guidance" }],
+    },
+    {
+      units: ["We are targeting free cash flow of $3 billion in 2027."],
+      expect: [{ label: "Guidance: Free cash flow", display: "$3B", role: "guidance", period: "2027" }],
+    },
+    {
+      units: ["We anticipate an operating margin of 18% next quarter."],
+      expect: [{ label: "Guidance: Operating margin", display: "18%", role: "guidance" }],
+    },
+    {
+      units: ["We forecast EBITDA of £2.1 billion for fiscal 2027."],
+      expect: [{ label: "Guidance: EBITDA", display: "£2.1B", role: "guidance" }],
+    },
+    {
+      units: ["Lilypad expects revenue of $2.0 billion for fiscal 2027."],
+      expect: [{ label: "Guidance: Revenue", display: "$2.0B", role: "guidance" }],
+    },
+    {
+      // Analysts' forecasts stay excluded, first person or not.
+      units: ["Analysts expect revenue of $5.0 billion next quarter."],
+      expect: [{ display: "$5.0B", role: "estimate" }],
+    },
+    {
+      // Without a future period it isn't guidance ("we see" about the quarter just reported).
+      units: ["We see revenue of $3.1 billion as a strong result."],
+      expect: [{ label: "Revenue", display: "$3.1B", role: "level" }],
+    },
+
+    // ---- Step 20: a market move takes no period from another clause ----
+    {
+      units: ["Shares of Nvidia jumped 4% on Tuesday after its third-quarter results."],
+      expect: [{ label: "Nvidia shares", display: "4%", period: "Tuesday" }],
+    },
+    {
+      units: ["After the third-quarter results, S&P 500 futures added 0.7%."],
+      expect: [{ label: "S&P 500 futures", display: "0.7%", period: null }],
+    },
+    {
+      units: ["The Kospi slumped 2.1% this week."],
+      context: Q3,
+      expect: [{ label: "Kospi", display: "2.1%", period: "this week" }],
+    },
+    {
+      // The fiscal year belongs to the outlook, not the share move.
+      units: ["Shares of Nvidia were last up more than 4% on the back of a strong revenue growth outlook for the fiscal year ending in January 2028."],
+      expect: [{ label: "Nvidia shares", display: "4%", period: null }],
+    },
+    {
+      units: ["On Tuesday, the Kospi slumped 2.1%."],
+      expect: [{ label: "Kospi", display: "2.1%", period: "Tuesday" }],
+    },
+    {
+      units: ["Tesla shares rose 40% in 2025."],
+      expect: [{ label: "Tesla shares", display: "40%", period: "2025" }],
+    },
+
     // ---- Step 19b: UK column headers, split fiscal years, change columns ----
     {
       units: [{ row: ["Sales", "£33,776m", "£33,051m", "2.0%", "1.6%"], headers: [null, "H1 26/27", "H1 25/26", "Change at actual rates", "Change at constant rates"] }],

@@ -233,6 +233,15 @@
       expect: [],
     },
 
+    // ---- Step 20: first-person company guidance ----
+    { kind: "topic", text: "We expect revenue of $5.2 billion to $5.4 billion for the full year.", topic: "guidance/outlook/forecast" },
+    { kind: "topic", text: "We are targeting free cash flow of $3 billion in 2027.", topic: "guidance/outlook/forecast" },
+    { kind: "topic", text: "We see capital expenditures of about $40 billion next year.", topic: "guidance/outlook/forecast" },
+    // Past tense, no future period, or analysts' words first: not guidance.
+    { kind: "topic", text: "We expected revenue to grow, and it rose 5% to $3.1 billion.", topic: "revenue/sales" },
+    { kind: "topic", text: "We see revenue of $3.1 billion as a strong result.", topic: "revenue/sales" },
+    { kind: "topic", text: "Analysts said we expect revenue of $5.0 billion next quarter.", topic: "growth/estimates" },
+
     // ---- Topics: profit split ----
     { kind: "topic", text: "Gross profit | $209.9 | $176.2 | +19.1%", topic: "gross profit" },
     { kind: "topic", text: "Operating income rose 26.7% to $84.0 million.", topic: "operating income" },

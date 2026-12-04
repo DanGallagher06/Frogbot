@@ -1,0 +1,106 @@
+/* Frogbot's website: the extension's frog green, light and dark. */
+:root {
+  color-scheme: light dark;
+  --accent: #2e9d4f;
+  --accent-strong: #237a3d;
+  --button-bg: #237a3d;
+  --button-fg: #ffffff;
+  --button-hover: #1b5f30;
+  --bg: #f6fbf4;
+  --surface: #ffffff;
+  --fg: #1c2a1e;
+  --muted: #5e6b60;
+  --line: #dfe8e0;
+  --soft: #eaf5ec;
+  --link: #1f6e37;
+  --hero-from: #3fb865;
+  --hero-to: #1b5f30;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent-strong: #3fb865;
+    --button-bg: #3fb865;
+    --button-fg: #0d1a11;
+    --button-hover: #5fd283;
+    --bg: #141a16;
+    --surface: #1d2420;
+    --fg: #e7eee8;
+    --muted: #a3b0a6;
+    --line: #33403a;
+    --soft: #22302a;
+    --link: #6fd08f;
+    --hero-from: #237a3d;
+    --hero-to: #0f2f19;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--link); }
+a:focus-visible, .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+img { max-width: 100%; height: auto; }
+.wrap { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+
+/* Header bar */
+.bar { background: var(--surface); border-bottom: 1px solid var(--line); }
+.bar .wrap { display: flex; align-items: center; gap: 12px; min-height: 60px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; font-weight: 700; font-size: 19px; }
+.brand img { width: 32px; height: 32px; }
+.bar nav { margin-left: auto; display: flex; gap: 18px; font-size: 15px; }
+
+/* Hero */
+.hero {
+  background: radial-gradient(120% 140% at 10% 10%, var(--hero-from) 0%, var(--accent) 45%, var(--hero-to) 100%);
+  color: #fff;
+  padding: 56px 0 64px;
+}
+.hero h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.15; margin: 0 0 14px; }
+.hero p.lead { font-size: clamp(17px, 2.4vw, 21px); max-width: 640px; margin: 0 0 26px; opacity: .95; }
+.installs { display: flex; flex-wrap: wrap; gap: 12px; }
+.button {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 11px 18px; border-radius: 10px; font-weight: 600; text-decoration: none;
+  background: #ffffff; color: #1b5f30; border: 0;
+}
+.button:hover { background: #eaf5ec; }
+.button.ghost { background: transparent; color: #fff; box-shadow: inset 0 0 0 2px rgba(255,255,255,.7); }
+.button.ghost:hover { background: rgba(255,255,255,.12); }
+.button .soon { font-weight: 400; font-size: 13px; opacity: .75; }
+.demo {
+  display: block; margin: 36px auto 0; border-radius: 14px; max-width: 800px; width: 100%;
+  box-shadow: 0 18px 50px rgba(0,0,0,.3); background: #fff;
+}
+
+/* Sections */
+main section { padding: 44px 0 8px; }
+h2 { font-size: 26px; margin: 0 0 14px; }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.features li { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+.features strong { display: block; margin-bottom: 4px; color: var(--accent-strong); }
+.muted { color: var(--muted); }
+.steps { padding-left: 22px; }
+.steps li { margin: 6px 0; }
+kbd {
+  display: inline-block; padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px;
+  border-radius: 6px; background: var(--surface); font: 600 14px/1.5 ui-monospace, Consolas, monospace;
+}
+.callout { background: var(--soft); border-left: 4px solid var(--accent); border-radius: 8px; padding: 14px 18px; }
+
+/* Privacy policy */
+.policy { max-width: 760px; }
+.policy h1 { font-size: clamp(28px, 4.5vw, 38px); margin: 40px 0 4px; }
+.policy h2 { font-size: 21px; margin-top: 34px; }
+.policy table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 16px; }
+.policy th, .policy td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.policy code { font: 14px ui-monospace, Consolas, monospace; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+.policy .table-scroll { overflow-x: auto; }
+
+footer { margin-top: 56px; border-top: 1px solid var(--line); background: var(--surface); font-size: 15px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 20px; padding-top: 22px; padding-bottom: 26px; }
+footer .wrap span { margin-left: auto; }

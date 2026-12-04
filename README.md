@@ -2,7 +2,10 @@
 
 A frog that hops through financial articles and catches the numbers that matter.
 
-![Frogbot hopping down a sample earnings release, highlighting figures, then dropping its summary card](docs/demo.gif)
+**Website:** [dangallagher06.github.io/Frogbot](https://dangallagher06.github.io/Frogbot/) ·
+**Privacy policy:** [dangallagher06.github.io/Frogbot/privacy.html](https://dangallagher06.github.io/Frogbot/privacy.html)
+
+![Frogbot hopping down a sample earnings release, highlighting figures, then dropping its summary card](assets/demo.gif)
 
 ## What it does
 
@@ -42,8 +45,10 @@ lighter italics, and an unclear direction gets no arrow.
 Frogbot runs entirely in your browser, and only on the tab where you click it (or press its
 shortcut). Its background service worker does two things only: it opens the welcome page once,
 when Frogbot is first installed, and it handles the keyboard shortcut. Frogbot makes no network
-requests of its own and sends no data anywhere. Downloaded Excel and CSV files are saved straight
-to your computer.
+requests of its own and sends no data anywhere: no analytics, no accounts, no remote code.
+Downloaded Excel and CSV files are saved straight to your computer. The full privacy policy is at
+[dangallagher06.github.io/Frogbot/privacy.html](https://dangallagher06.github.io/Frogbot/privacy.html)
+(source: `site/privacy.html`).
 
 The AI summary uses the model built into Edge and Chrome (the Summarizer API), which runs on
 your own computer: the article never leaves it, and there are no accounts or API keys. The model
@@ -62,7 +67,12 @@ need no others):
 
 ## Install
 
-Frogbot isn't in an extension store yet; load it from this folder.
+**From the stores** (1.0.0, coming soon):
+
+- Chrome Web Store: *link to come* <!-- CHROME_WEB_STORE_URL -->
+- Microsoft Edge Add-ons: *link to come* <!-- EDGE_ADDONS_URL -->
+
+**From this repository** (the latest code, for development):
 
 **Chrome**
 
@@ -87,8 +97,9 @@ highlight; the page is restored exactly as it was.
 - **Welcome page.** When Frogbot is first installed it opens `pages/welcome.html` once (never
   on updates, reloads or browser restarts; a stored flag makes sure): what Frogbot does, with
   the demo GIF; how to pin it (drawn in SVG); a **Try it now** button; how to use it on real
-  pages; privacy in two lines; and links to GitHub, Issues and the export format. The popup's
-  **Help** link opens it again.
+  pages; privacy in two lines with a link to the privacy policy; and links to the website,
+  GitHub, a new issue ("Report a problem"), the privacy policy and the export format. The popup's
+  **Help** link opens it again; its **Report a problem** link opens a new GitHub issue.
 - **Demo page.** `pages/demo.html` is the fictional Lilypad Holdings earnings release, packaged
   inside the extension, so it works without "Allow access to file URLs". Extension pages can't
   have scripts injected into them, so the demo has its own **Release the frog** button, which
@@ -169,8 +180,8 @@ so it's tested on its own against hand-written cases:
 | Suite | File | Cases |
 | --- | --- | --- |
 | Number detection and sentence splitting | `tests/detect-cases.js` | 228 |
-| Scoring and target picking | `tests/score-cases.js` | 95 |
-| Fact records (labels, periods, direction, company, dates) | `tests/facts-cases.js` | 222 |
+| Scoring and target picking | `tests/score-cases.js` | 101 |
+| Fact records (labels, periods, direction, company, dates) | `tests/facts-cases.js` | 237 |
 | Summary and number checker | `tests/summary-cases.js` | 56 |
 | Held-out set | `tests/holdout-cases.js` | none yet |
 
@@ -232,11 +243,16 @@ Held-out accuracy: to be measured.
   direction for now.
 - Direction for a change that shares an earlier change word: in "up 20% from the previous
   quarter and 73% year-over-year", the 73% has no direction of its own yet.
-- Tighten the passive "is expected to" guidance rule to require a company subject. At the
-  moment it can tag industry-wide forecasts as guidance (for example "the tech industry is
-  expected to spend a combined $765bn").
+- Inline quote chips inside paragraphs: a ticker chip written inside a sentence ("Nvidia
+  NVDA +2.1% said ...") still adds its text to the paragraph. Chips in their own elements (as on
+  MarketWatch) are already skipped.
 
 ## Roadmap
+
+- **1.0.0 - first public release.** Store packaging (`tools/package.py`), the website and
+  privacy policy (`site/`), store images (`store-assets/`) and the listing draft
+  (`docs/store-listing.md`); first-person company guidance ("we expect", "we are targeting");
+  market moves only take a date from their own clause.
 
 - **Milestone 1: the frog and its catches (done).** Hopping, the tongue, page extraction,
   number detection, scoring and target picking, and exact-number highlighting coloured by type.
@@ -295,8 +311,13 @@ content/xlsx.js      window.FrogbotXlsx: a small .xlsx writer (zipped XML) for t
                      (and the survey workbook: several sheets, formulas, Y/N lists)
 content/card.js      window.FrogbotCard: the summary card, rendered in a shadow root
 content/frogbot.css  Frog and highlight styles (all classes prefixed frogbot-)
-assets/              The frog artwork and the extension icons (with their SVG sources)
-docs/                The demo GIF and screenshots used in this README, and export-format.md
+assets/              The frog artwork, the extension icons (with their SVG sources) and the
+                     demo GIF the welcome page shows
+docs/                The README screenshots, export-format.md and store-listing.md
+site/                The website and privacy policy (GitHub Pages, deployed by
+                     .github/workflows/pages.yml)
+store-assets/        Store screenshots, promo tiles and the Edge logo (not in the package)
+dist/                Store packages built by tools/package.py (gitignored)
 test-pages/          Local pages written for testing (no copied pages)
 tests/               Test cases, the browser test runner, snapshots of each test page's
                      targets and fact records, and the optional browser suites (tests/browser/)
@@ -318,9 +339,31 @@ tools/               Developer scripts (not part of the extension)
 
 The tools need Python 3 and nothing else, apart from one optional script:
 `tools/build_demo.py` rebuilds `pages/demo.html` from the test page.
-`tools/record_demo.py` re-records `docs/demo.gif` and the README screenshots from the test page,
+`tools/record_demo.py` re-records `assets/demo.gif` and the README screenshots from the test page,
 and needs Selenium and Pillow (`pip install selenium pillow`). It's only needed to update the
 GIF.
+
+### Releasing
+
+- `python tools/package.py` builds `dist/frogbot-<version>.zip` with only what the extension
+  needs: `manifest.json`, `background.js`, `content/`, `shared/`, `popup/`, `pages/` and the
+  files in `assets/` that the manifest or a page loads. Tests, tools, test pages, docs, the
+  website and store images stay out. It checks that every file the manifest, `shared/release.js`
+  and the pages refer to is in the zip, and that nothing in it loads or evaluates code, then
+  prints the size and file list.
+- Check the zip before uploading it: extract it to a folder and run the extension suite against
+  that copy with `FROGBOT_EXTENSION_DIR=<folder> python tests/browser/test_extension.py`.
+- `uv run --with selenium --with pillow --with pywin32 python tools/store_assets.py` remakes the
+  store images in `store-assets/` from the built-in demo page (the Excel screenshot needs Windows
+  and Excel). The listing text is in `docs/store-listing.md`.
+- The version is set in `manifest.json` only; the popup, welcome and options pages read it from
+  there.
+
+Production builds have no switches to flip: the debug view is off unless it's ticked on the
+options page; the test hooks (`window.__frogbotMockSummarizer` with `__frogbotTestMode`, and
+`?frogbot-fixed`) are ignored when Frogbot runs as the extension, since a page can't reach its
+isolated world; and nothing is written to the console outside the debug view, apart from an
+error line if a run crashes.
 
 ### Browser suites (optional)
 
@@ -420,7 +463,8 @@ the runner skips them, so it reports "No held-out cases yet" until real ones are
   real-looking figures plus junk numbers (phone numbers, a street address, a page number,
   footnote markers, a copyright year) for the scorer to ignore. Add `?frogbot-fixed` to its URL
   to make the frog hop to four hand-placed targets instead of scored ones (useful for checking
-  the animation).
+  the animation; only when the scripts are injected by the test suites, never in the installed
+  extension).
 - `test-pages/mapping.html`: tricky markup for exact highlighting: figures split across `<b>`,
   `<a>` and `<span>`, `&nbsp;`, Wikipedia-style `[1]` markers, line breaks and table cells. Each
   case lists what should be highlighted in `data-expect-figures`.

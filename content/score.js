@@ -836,8 +836,20 @@
   // be $54.0 billion"), not for the economy ("GDP growth is expected to be robust").
   const PASSIVE_FORWARD = /\b(?:is|are) expected to\b/i;
   const COMPANY_METRIC = /\b(?:revenues?|sales|margins?|EPS|earnings per share|operating (?:income|expenses?)|net income|gross profit|capital expenditures?|capex|cash flow|dividends?|buybacks?)\b/i;
+  // First-person company guidance: "we expect", "we now expect", "we anticipate", "we see",
+  // "we are targeting", "we forecast" ... a company metric ... a future period. Analysts'
+  // words before the verb make it theirs; "above analyst estimates" after it doesn't.
+  const FIRST_PERSON_FORWARD = /\bwe(?:\s+(?:now|still|also|continue to|currently))?\s+(?:expect|anticipate|see|forecast|project|are targeting|are now targeting|'re targeting|target)\b/i;
+  const FIRST_PERSON_METRIC = new RegExp(String.raw`${COMPANY_METRIC.source}|\b(?:profits?|operating profit|EBITDA|EBIT|earnings|income|free cash flow|deliveries|volumes?)\b`, "i");
+  const FUTURE_PERIOD = /\bnext (?:quarter|year|fiscal year|half)\b|\b(?:for|in|over) the (?:full|current|coming|remainder of the|rest of the|second half of the)\s*(?:fiscal\s+)?(?:year|quarter)\b|\bfull[\s-]year\b|\b(?:for|in) (?:the )?(?:first|second|third|fourth) (?:quarter|half)\b|\b(?:for|in) (?:the )?(?:fiscal\s+(?:year\s+)?)?20\d{2}\b|\b(?:for|in) (?:Q[1-4]|H[12]|FY\s?\d{2,4})\b|\bthis (?:year|quarter)\b/i;
+  function firstPersonGuidance(text) {
+    const m = text.match(FIRST_PERSON_FORWARD);
+    if (!m || ANALYST_LANGUAGE.test(text.slice(0, m.index))) return false;
+    return FIRST_PERSON_METRIC.test(text) && FUTURE_PERIOD.test(text);
+  }
 
   function forwardTopic(text) {
+    if (firstPersonGuidance(text)) return "guidance/outlook/forecast";
     if (!FORWARD_CUE.test(text)) return null;
     if (ANALYST_LANGUAGE.test(text)) return "growth/estimates";
     if (COMPANY_FORWARD.test(text) || PERIOD_FORWARD.test(text)) return "guidance/outlook/forecast";

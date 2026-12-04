@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Frogbot",
-  "version": "0.3.0",
-  "description": "A little frog that hops down finance articles and highlights the numbers that matter.",
+  "version": "1.0.0",
+  "description": "A frog that hops down finance articles, highlights the figures that matter and hands you a card of them to copy or download.",
   "permissions": ["activeTab", "scripting", "storage"],
   "background": {
     "service_worker": "background.js"

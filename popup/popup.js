@@ -4,7 +4,7 @@ const aiNote = document.getElementById("ai-note");
 const shortcutHint = document.getElementById("shortcut");
 const message = document.getElementById("message");
 
-const ISSUES = "https://github.com/DanGallagher06/Frogbot/issues";
+const ISSUES = "https://github.com/DanGallagher06/Frogbot/issues/new";
 
 function showMessage(text) {
   message.textContent = text;

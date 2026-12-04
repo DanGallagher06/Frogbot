@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frogbot privacy policy</title>
+  <meta name="description" content="Frogbot collects no data. It stores only its own settings, locally in your browser, makes no network requests and has no analytics.">
+  <link rel="icon" href="icon-32.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="icon.svg" alt="">Frogbot</a>
+      <nav aria-label="Site">
+        <a href="./">Home</a>
+        <a href="https://github.com/DanGallagher06/Frogbot">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap policy">
+    <h1>Privacy policy</h1>
+    <p class="muted">Last updated: <time datetime="2026-11-30">30 November 2026</time> · applies to Frogbot 1.0.0 and later</p>
+
+    <p class="callout"><strong>In short:</strong> Frogbot collects no personal data and no browsing
+      data. It doesn't send anything anywhere. The only thing it stores is its own settings, and
+      those stay in your browser.</p>
+
+    <h2>What Frogbot is</h2>
+    <p>Frogbot is a browser extension for Google Chrome and Microsoft Edge. When you ask it to, it
+      reads the finance article in the current tab, highlights the key figures, and shows a card of
+      them that you can copy or download.</p>
+
+    <h2>What Frogbot reads</h2>
+    <p>Frogbot only reads a page when you click its toolbar button and <strong>Release the frog</strong>,
+      or press its keyboard shortcut, and only the tab you're looking at. It reads that page's text
+      inside your browser to find the figures. Nothing it reads is stored or sent anywhere: when
+      you close the card, or press Escape, the highlights and the card are removed and nothing is
+      kept.</p>
+
+    <h2>What Frogbot stores</h2>
+    <p>Only its own settings, saved locally in your browser's extension storage
+      (<code>chrome.storage.local</code>). They never leave your device and aren't synced to an account.</p>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Setting</th><th>What it remembers</th></tr></thead>
+        <tbody>
+          <tr><td>Use on-device AI</td><td>Whether the summary may use your browser's built-in AI model (on or off).</td></tr>
+          <tr><td>Summary open</td><td>Whether you last left the card's summary open or closed.</td></tr>
+          <tr><td>Show what Frogbot reads</td><td>Whether the developer view is turned on (off unless you turn it on).</td></tr>
+          <tr><td>Welcome page shown</td><td>That the welcome page has been shown once, so it doesn't open again.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>No page content, figures, addresses or browsing history are stored.</p>
+
+    <h2>What Frogbot sends</h2>
+    <p>Nothing. Frogbot makes no network requests: it has no server, no analytics, no tracking,
+      no advertising, no accounts and no remote code. All of its code ships inside the extension.
+      Excel and CSV files you download from the card are saved straight to your computer by your
+      browser.</p>
+
+    <h2>On-device AI</h2>
+    <p>Where your browser offers a built-in AI model (the Summarizer API in Chrome and Edge),
+      Frogbot can use it to write the short summary on the card. That model runs on your own
+      computer: the article text is passed to it locally and never leaves your device. If the
+      model isn't on your computer yet, your browser downloads it once, from your browser's maker,
+      and only after you click <strong>Get AI summaries (one-time download)</strong> on the card.
+      Frogbot itself sends nothing. You can turn the AI summary off at any time with
+      <strong>Use on-device AI</strong> in Frogbot's popup; Frogbot then uses its built-in summary
+      and makes no AI calls at all.</p>
+
+    <h2>Permissions</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Permission</th><th>Why Frogbot needs it</th></tr></thead>
+        <tbody>
+          <tr><td><code>activeTab</code></td><td>To read the current tab, and only after you click Frogbot or press its shortcut.</td></tr>
+          <tr><td><code>scripting</code></td><td>To add the frog, the highlights and the card to that tab.</td></tr>
+          <tr><td><code>storage</code></td><td>To remember the settings listed above, locally.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Frogbot doesn't ask for access to all websites, your browsing history, tabs in the
+      background, or any other data.</p>
+
+    <h2>Your control</h2>
+    <p>You can change the settings at any time in Frogbot's popup and on its options page.
+      Removing Frogbot from your browser deletes everything it stored. Because Frogbot collects no
+      data about you, there is nothing held elsewhere to access, correct or delete.</p>
+
+    <h2>Sharing</h2>
+    <p>Frogbot doesn't share, sell or transfer any data to anyone, because it doesn't collect any.</p>
+
+    <h2>Changes to this policy</h2>
+    <p>If Frogbot's handling of data ever changes, this page will be updated before the new
+      version is released, with a new date at the top. The history of this page is public in the
+      project's <a href="https://github.com/DanGallagher06/Frogbot/commits/main/site/privacy.html">GitHub repository</a>.</p>
+
+    <h2>Contact</h2>
+    <p>Questions about privacy, or anything else: open an issue on
+      <a href="https://github.com/DanGallagher06/Frogbot/issues/new">GitHub Issues</a>.</p>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <a href="./">Home</a>
+      <a href="https://github.com/DanGallagher06/Frogbot">GitHub</a>
+      <a href="https://github.com/DanGallagher06/Frogbot/issues/new">Report a problem</a>
+      <span class="muted">Frogbot is free and open source (MIT).</span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -13,3 +13,6 @@ test-pages/local/
 
 # Python bytecode from the tools/ scripts
 __pycache__/
+
+# Store packages built by tools/package.py
+dist/

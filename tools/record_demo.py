@@ -1,11 +1,12 @@
-"""Record docs/demo.gif and the README stills from the fictional test page.
+"""Record assets/demo.gif and the README stills from the fictional test page.
 
     pip install selenium pillow      (only this script needs them)
     python tools/record_demo.py
 
 Runs Frogbot on test-pages/earnings-sample.html in headless Edge and writes:
 
-- docs/demo.gif: the frog hopping down the page with its tongue flicks and highlights, the
+- assets/demo.gif (also shown on the welcome page and the website, so it ships in the
+  package): the frog hopping down the page with its tongue flicks and highlights, the
   card drop, and a click on the card's Revenue row (about 15 seconds, played back slightly
   faster than real time, 800px wide)
 - docs/highlights.png: a close-up of the opening paragraph's highlights
@@ -131,7 +132,7 @@ def record_gif():
         record(driver, 2.6, frames)
     finally:
         driver.quit()
-    save_gif(frames, DOCS / "demo.gif")
+    save_gif(frames, ROOT / "assets" / "demo.gif")
 
 
 def save_card_still(scheme, name):

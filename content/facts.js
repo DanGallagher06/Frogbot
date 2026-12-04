@@ -420,12 +420,16 @@
 
   // Is the forecast in this sentence someone else's? The words before its first forecast word
   // name analysts, economists, an industry, investors or the market.
-  const FORECAST_WORD = /\b(?:expects?|expected|expecting|forecasts?|forecasted|projects?|projected|predicts?|predicted|anticipates?|anticipated|guidance|outlook|sees)\b/i;
+  const FORECAST_WORD = /\b(?:expects?|expected|expecting|forecasts?|forecasted|projects?|projected|predicts?|predicted|anticipates?|anticipated|guidance|outlook|sees|targeting)\b/i;
   const OTHERS = /\b(?:analysts?|economists?|forecasters?|strategists?|industry|investors|traders|Wall Street|the Street|consensus|polled|survey|markets?)\b/i;
   function othersForecast(text) {
     const m = text.match(FORECAST_WORD);
     return Boolean(m && OTHERS.test(text.slice(Math.max(0, m.index - 80), m.index)));
   }
+
+  // The date of a market move, in its own clause: "on Tuesday", "this week", "so far this year".
+  const MARKET_DATE_ELSEWHERE = /\b(?:after|following|on the back of|amid|ahead of|because|ending|ended|results?|outlook|guidance|forecast)\b/i;
+  const MARKET_DAY = /\b(?:on\s+)?((?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)(?:\s+(?:morning|afternoon|evening))?|(?:this|last) (?:week|month|year)|so far this (?:week|month|year)|today|yesterday|overnight|year[\s-]to[\s-]date)\b/i;
 
   // "included a contribution of €49 million from the acquisitions": not the company's revenue.
   const CONTRIBUTION = /\bcontribut(?:ion|ions|ed|es|ing)\b/i;
@@ -458,6 +462,26 @@
       let heading;
       f.period = null;
       f.periodSource = null;
+      // A market move only ever takes a date from its own clause ("on Tuesday", "this week"),
+      // never the earnings period of the sentence, the heading or the page.
+      if (f.topic === "market") {
+        // Words between the move and a date that make the date someone else's: "after its
+        // third-quarter results", "an outlook for the fiscal year ending in January 2028".
+        const ownDate = (start, end) => !MARKET_DATE_ELSEWHERE.test(start > n.end ? text.slice(n.end, start) : text.slice(end, n.start));
+        const [cs, ce] = ranges[ci];
+        const dayMatch = [...text.slice(cs, ce).matchAll(new RegExp(MARKET_DAY.source, "gi"))].find((m) => ownDate(cs + m.index, cs + m.index + m[0].length));
+        const day = dayMatch || null;
+        // A date, or a year the move happened in ("rose 40% in 2025").
+        const dated = candidates.filter((p) => (p.type === "date" || (p.type === "year" && /\b(?:in|during|since|for)\s+$/i.test(text.slice(Math.max(0, p.start - 8), p.start)))) && ownDate(p.start, p.end));
+        if (dated.length) {
+          f.period = periodOf(bestPeriod(dated, n));
+          f.periodSource = "clause";
+        } else if (day) {
+          f.period = { text: day[1], value: null };
+          f.periodSource = "clause";
+        }
+        return;
+      }
       if (candidates.length) {
         f.period = periodOf(bestPeriod(candidates, n));
         f.periodSource = "clause";

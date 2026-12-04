@@ -66,7 +66,7 @@
       // Frogbot's own demo page can't be injected into (it's an extension page), but runs
       // Frogbot itself when asked.
       if (await askDemo(tabId)) return { ok: true };
-      console.warn("Frogbot can't run on this page:", error && error.message ? error.message : error);
+      // The popup says so; the shortcut does nothing on such a page.
       return { ok: false, error };
     }
   }
