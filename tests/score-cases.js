@@ -233,6 +233,10 @@
       expect: [],
     },
 
+    // ---- Step 22 part 2: an outlook range is guidance ----
+    { kind: "topic", text: "To generate cloud and software revenue towards the upper end of the outlook range of €36.3 – 36.8 billion at constant currencies (2025: €32.54 billion), up 12% to 13% at constant currencies.", topic: "guidance/outlook/forecast" },
+    { kind: "topic", text: "Revenue is now seen at the lower end of the guidance of $5.0 billion to $5.2 billion.", topic: "guidance/outlook/forecast" },
+
     // ---- Step 20: first-person company guidance ----
     { kind: "topic", text: "We expect revenue of $5.2 billion to $5.4 billion for the full year.", topic: "guidance/outlook/forecast" },
     { kind: "topic", text: "We are targeting free cash flow of $3 billion in 2027.", topic: "guidance/outlook/forecast" },

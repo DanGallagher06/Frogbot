@@ -66,6 +66,38 @@ return { facts: facts.map(f => ({ label: f.label, display: f.display, role: f.ro
 """
 
 
+# Every row and sentence of the tables page as a target, with the fields the percentage checks need.
+CLOUD = r"""
+const blocks = FrogbotExtract.getBlocks(FrogbotExtract.findMainContainer());
+const units = FrogbotExtract.buildUnits(blocks, FrogbotScore);
+const facts = FrogbotFacts.buildFacts(units.map(u => ({ units: [u] })), blocks, { page: FrogbotExtract.pageInfo() });
+return facts.filter(f => ['Cloud revenue', 'IaaS'].includes(f.label)).map(f => ({ label: f.label, display: f.display, role: f.role,
+  type: f.type, value: f.value, direction: f.direction, linked: !!f.linkedTo, change: f.change ? f.change.display : null }));
+"""
+
+
+def percent_columns():
+    """Step 22 part 2: a "€ million" table's "∆ in %" columns are percentages, never euros (as on SAP's page)."""
+    if not available("tables-page"):
+        return
+    d = make_driver()
+    try:
+        open_page(d, "tables-page")
+        d.execute_script(LIB)
+        facts = d.execute_script(CLOUD)
+    finally:
+        d.quit()
+    cloud = [f for f in facts if f["label"] == "Cloud revenue"]
+    report("tables page: Cloud revenue is €6.7B with its 26% growth as a linked change, never €26M",
+           any(f["display"] == "€6.7B" and f["change"] == "26%" for f in cloud) and any(f["display"] == "26%" and f["type"] == "percent" and f["linked"] for f in cloud)
+           and not any(f["type"] == "money" and abs(f["value"]) < 1e6 for f in cloud), json.dumps(cloud))
+    report("tables page: the constant-currency column (25%) is a percentage too", any(f["display"] == "25%" and f["type"] == "percent" for f in cloud), json.dumps(cloud))
+    iaas = [f for f in facts if f["label"] == "IaaS"]
+    report("tables page: IaaS €56M, its −27% a fall, never −€27M",
+           any(f["display"] == "€56M" for f in iaas) and any(f["type"] == "percent" and f["direction"] == "down" for f in iaas) and not any(f["type"] == "money" and abs(f["value"]) < 1e6 for f in iaas),
+           json.dumps(iaas))
+
+
 def tables_page_checks():
     if not available("tables-page"):
         return
@@ -183,6 +215,7 @@ def main():
             names = {(f["company"], f["ticker"]) for f in facts}
             report(f"{label(name)}: every fact inherits the page's company", names == {(page["company"], page["ticker"])}, str(names))
     tables_page_checks()
+    percent_columns()
     news_page_checks()
     finish()
 

@@ -32,6 +32,11 @@
   let cancelled = false;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // "Quick hop": pauses QUICK_PAUSE times shorter (the ones that only let a catch sink in are
+  // skipped: pause(ms, true)), and the results come straight away.
+  const quickHop = () => window.__frogbotSpeed === "quick" && !reducedMotion();
+  const QUICK_PAUSE = 6;
+  const pause = (ms, skippable = false) => (quickHop() && skippable ? Promise.resolve() : sleep(quickHop() ? ms / QUICK_PAUSE : ms));
   // Each caught figure's marks, by "blockIndex:offset" (the same key as a fact's sources), so
   // the stat card can jump back to them.
   const markIndex = new Map();
@@ -363,12 +368,12 @@
       return;
     }
 
-    await sleep(500);
+    await pause(500);
     for (const target of targets) {
       if (cancelled) return;
       await Frogbot.hopTo(target.element);
       if (cancelled) return;
-      await sleep(200);
+      await pause(200, true);
       if (cancelled) return;
       const plan = planFigures(target);
       if (!plan.flicks.length) {
@@ -378,7 +383,7 @@
       for (let i = 0; i < plan.flicks.length; i++) {
         if (cancelled) return;
         const flick = plan.flicks[i];
-        if (i > 0) await sleep(EXTRA_FLICK_PAUSE_MS);
+        if (i > 0) await pause(EXTRA_FLICK_PAUSE_MS);
         if (cancelled) return;
         await Frogbot.tongueTo(
           flick.aim,
@@ -390,7 +395,7 @@
         );
       }
       if (cancelled) return;
-      await sleep(400);
+      await pause(400, true);
     }
     if (debug) logFacts(facts);
     // With figures caught, the frog delivers the stat card; otherwise it stays at the last
@@ -418,7 +423,22 @@
     const summary = ai.phase === "done" && ai.summary ? ai.summary : rulesSummary;
     // The card sits above cookie bars and sticky footers; if it moves, the frog moves with it.
     const onMove = () => perched && Frogbot.placeAt(perchOn(Card.rect()));
-    Card.show(facts, { hidden: true, onClose: () => Frogbot.remove(), onJump: jumpTo, summary, ai: { ...ai }, onGetAI: getAI, page, onMove });
+    Card.show(facts, { hidden: true, onClose: () => Frogbot.remove(), onJump: jumpTo, onJumpNumber: jumpToNumber, summary, ai: { ...ai }, onGetAI: getAI, page, onMove, coverage: cover });
+    if (quickHop()) {
+      // The results straight away (the card, or the expanded view if that's how it was left);
+      // then the frog hops onto them.
+      await Card.reveal({ animate: false });
+      await Card.restoreView({ animate: false });
+      if (cancelled) return;
+      const spot = perchOn(Card.rect());
+      await Frogbot.hopToFixed(spot);
+      if (cancelled) return;
+      await Frogbot.faceTowards(spot.x, spot.y + FROG_SIZE); // face down onto the results
+      if (cancelled) return;
+      perched = true;
+      onMove();
+      return;
+    }
     const perch = perchOn(Card.rect());
     await Frogbot.hopToFixed(perch);
     if (cancelled) return;
@@ -497,6 +517,33 @@
       if (debug) console.log(`Frogbot: the highlight for ${fact.label} ${fact.display} has gone; outlining its block instead`, target);
       if (!target) return;
     }
+    focusOn(target, marks);
+  }
+
+  // A number the facts didn't catch ("Other numbers on this page"): highlighted when first
+  // asked for (the marks go with everything else on Escape), then jumped to like a fact.
+  function jumpToNumber(entry) {
+    if (cancelled || !entry) return;
+    let marks = (markIndex.get(entry.key) || []).filter((m) => m.isConnected);
+    if (!marks.length) {
+      const where = locate(entry.unit, entry.n);
+      const els = where ? Highlight.markNumber(where.block, where) : null;
+      if (els && els.length) {
+        markIndex.set(entry.key, els);
+        marks = els;
+      }
+    }
+    let target = marks[0];
+    if (!target) {
+      const block = blocks[entry.blockIndex];
+      target = block && block.element.isConnected ? block.element : null;
+      if (!target) return;
+    }
+    focusOn(target, marks);
+  }
+
+  // Scrolls a figure (or its block) to the middle of the window and pulses it, the frog looking on.
+  function focusOn(target, marks) {
     // scrollIntoView also scrolls any inner container the figure sits in.
     target.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center", inline: "nearest" });
     Highlight.endPulses(); // one figure at a time
@@ -544,6 +591,8 @@
   const info = Extract.pageInfo();
   const facts = Facts.buildFacts(targets, blocks, { page: info });
   const page = { ...Facts.pageIdentity({ ...info, texts: blocks.map((b) => b.text) }), publishedDate: info.publishedDate, title: info.headline || info.title };
+  // Every number found in the extracted content, and which of them the facts caught.
+  const cover = Facts.coverage(scoring.units, facts);
   // The rules summary, and the sentences and rows the AI summary is written from (page order).
   const rulesSummary = Summary.rulesSummary(facts);
   // (Not reconciliation table rows: their figures stay out of the summary.)

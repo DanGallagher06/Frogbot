@@ -119,7 +119,7 @@ Frogbot finds the key financial figures in the article you're reading, highlight
 
 - **activeTab:** Reads the current tab, and only after the user clicks Frogbot or presses its shortcut, so it can find the figures in that article.
 - **scripting:** Adds the frog, the highlights and the card of figures to the tab the user asked Frogbot to read.
-- **storage:** Remembers Frogbot's own settings locally (the AI summary switch, the summary's open or closed state, whether the expanded view was last used and its width, the developer view, and that the welcome page was shown).
+- **storage:** Remembers Frogbot's own settings locally (the AI summary switch, the frog's speed, the summary's open or closed state, whether the expanded view was last used and its width, the developer view, and that the welcome page was shown).
 
 No host permissions are requested.
 

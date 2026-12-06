@@ -1432,6 +1432,16 @@
       expect: [{ display: "$48.5M", labelConfidence: "low" }],
     },
 
+    // ---- Step 22 part 2: SAP's outlook ranges are guidance ----
+    {
+      units: [{ text: "To generate cloud and software revenue towards the upper end of the outlook range of €36.3 – 36.8 billion at constant currencies (2025: €32.54 billion), up 12% to 13% at constant currencies.", listIntro: "For 2026, SAP is updating its cloud revenue and cloud and software revenue outlook and now expects:" }],
+      expect: [
+        { display: "€36.3B–€36.8B", role: "guidance", period: "2026", section: "guidance" },
+        { display: "€32.54B", priorPeriod: true },
+        { display: "12%–13%", role: "guidance" },
+      ],
+    },
+
     // ---- Step 19b: UK column headers, split fiscal years, change columns ----
     {
       units: [{ row: ["Sales", "£33,776m", "£33,051m", "2.0%", "1.6%"], headers: [null, "H1 26/27", "H1 25/26", "Change at actual rates", "Change at constant rates"] }],

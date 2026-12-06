@@ -85,7 +85,12 @@
   const state = { x: 0, y: 0, angle: 0, fixed: false };
 
   const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const duration = (ms) => (reducedMotion() ? 1 : ms);
+  // "Quick hop" (the popup's Frog speed): the same hops and flicks, QUICK times faster, and
+  // scrolls that jump. Reduced motion keeps its own instant movement either way.
+  const QUICK = 6;
+  const quick = () => window.__frogbotSpeed === "quick" && !reducedMotion();
+  const duration = (ms) => (reducedMotion() ? 1 : quick() ? Math.max(1, Math.round(ms / QUICK)) : ms);
+  const scrollBehavior = () => (reducedMotion() || quick() ? "auto" : "smooth");
 
   function cancelledError() {
     return new DOMException("Frogbot was removed", "AbortError");
@@ -154,7 +159,7 @@
           window.scrollY !== startY ||
           Math.abs(window.scrollY - targetY) < 2 ||
           now - start >= SCROLL_START_GRACE_MS; // the page may refuse to scroll
-        const settled = started && now - lastChange >= SCROLL_SETTLE_MS;
+        const settled = started && now - lastChange >= (quick() ? SCROLL_SETTLE_MS / QUICK : SCROLL_SETTLE_MS);
         if (settled || now - start >= SCROLL_MAX_MS || gen !== generation) {
           resolve();
         } else {
@@ -255,7 +260,7 @@
       window.scrollTo({
         top,
         left: fitsX ? scrollX : Math.max(0, state.x - innerWidth / 2),
-        behavior: reducedMotion() ? "auto" : "smooth",
+        behavior: scrollBehavior(),
       });
       await waitForScrollToSettle(gen, top);
       checkAlive(gen);
@@ -302,10 +307,12 @@
       checkAlive(gen);
 
       element.scrollIntoView({
-        behavior: reducedMotion() ? "auto" : "smooth",
+        behavior: scrollBehavior(),
         block: "center",
       });
-      await waitForScrollToSettle(gen);
+      // A quick hop's scroll is a jump: one frame is enough for it to land.
+      if (quick()) await new Promise((resolve) => requestAnimationFrame(resolve));
+      else await waitForScrollToSettle(gen);
       checkAlive(gen);
 
       const spot = landingSpotFor(element);

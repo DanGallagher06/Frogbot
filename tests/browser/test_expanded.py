@@ -79,10 +79,10 @@ const lines = (el) => { if (!el) return 0; const cs = getComputedStyle(el);
   const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.45;
   return Math.round((el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / lh); };
 return {
-  sections: [...sr.querySelectorAll('.sec')].map(s => ({ key: s.dataset.section, hidden: s.hidden, collapsed: s.classList.contains('collapsed'),
+  sections: [...sr.querySelectorAll('.sec:not([data-section=other])')].map(s => ({ key: s.dataset.section, hidden: s.hidden, collapsed: s.classList.contains('collapsed'),
     title: s.querySelector('.sec-title').textContent, count: Number(s.querySelector('.sec-count').textContent),
     rows: [...s.querySelectorAll('.row')].filter(r => !r.hidden).map(r => r.dataset.factId) })),
-  rows: [...sr.querySelectorAll('.row')].map(r => ({ id: r.dataset.factId, hidden: r.hidden, open: r.classList.contains('open'),
+  rows: [...sr.querySelectorAll('.sec:not([data-section=other]) .row')].map(r => ({ id: r.dataset.factId, hidden: r.hidden, open: r.classList.contains('open'),
     name: r.querySelector('.r-label').textContent, tags: [...r.querySelectorAll('.tag')].map(t => t.textContent),
     fig: r.querySelector('.r-fig').textContent, pill: r.querySelector('.pill') ? r.querySelector('.pill').textContent : '',
     period: r.querySelector('.r-period').childNodes[0] ? r.querySelector('.r-period').childNodes[0].textContent : '',
@@ -375,8 +375,8 @@ def filters_search_sort():
         time.sleep(0.3)
         r = d.execute_script(ROWS)
         chips = [c[0] for c in r["chips"]]
-        report("filter chips: All, Has change, Hide low confidence (no GAAP chips: the page has no GAAP / non-GAAP pair)",
-               chips == ["All", "Has change", "Hide low confidence"] and r["chips"][0][1] == "true", str(r["chips"]))
+        report("filter chips: All, Has change, Hide low confidence, Show all numbers (no GAAP chips: the page has no GAAP / non-GAAP pair)",
+               chips == ["All", "Has change", "Hide low confidence", "Show all numbers"] and r["chips"][0][1] == "true", str(r["chips"]))
         initial = [x["id"] for x in r["rows"]]
 
         d.execute_script(f"{CARD}.querySelector('[data-chip=change]').click()")
@@ -459,7 +459,8 @@ def exports():
         time.sleep(0.3)
         click(d, ".export")
         items = d.execute_script(f"return [...{CARD}.querySelectorAll('.menu button')].map(b => b.textContent)")
-        report("Export menu: Download Excel, Download CSV, Copy table, Copy summary", items == ["Download Excel", "Download CSV", "Copy table", "Copy summary"], str(items))
+        report("Export menu: Download Excel, Download CSV, Copy table, Copy summary, Copy as notes, Save as PDF",
+               items == ["Download Excel", "Download CSV", "Copy table", "Copy summary", "Copy as notes", "Save as PDF"], str(items))
         escape_key(d)
         s = d.execute_script(STATE)
         report("Escape closes the export menu first (the view stays open)", s["expanded"] and d.execute_script(f"return {CARD}.querySelector('.menu').hidden"))

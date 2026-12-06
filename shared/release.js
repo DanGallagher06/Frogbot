@@ -22,8 +22,9 @@
   ];
   const CSS = ["content/frogbot.css"];
 
-  // The stored settings: "Show what Frogbot reads" (options page) and "Use on-device AI" (popup).
-  const DEFAULTS = { debug: false, useAI: true };
+  // The stored settings: "Show what Frogbot reads" (options page), "Use on-device AI" and "Frog
+  // speed" (popup: "full" for the full show, "quick" for a quick hop).
+  const DEFAULTS = { debug: false, useAI: true, speed: "full" };
   const settings = () => chrome.storage.local.get(DEFAULTS);
 
   // Is the tab showing a PDF? Its address ends in .pdf, or its document is one (a PDF served
@@ -49,16 +50,17 @@
   async function release(tabId) {
     if (await isPdf(tabId)) return { ok: false, reason: "pdf" };
     try {
-      const { debug, useAI } = await settings();
+      const { debug, useAI, speed } = await settings();
       const target = { tabId };
       // Same (isolated) world as the content scripts, so main.js can read the flags.
       await chrome.scripting.executeScript({
         target,
-        func: (debugOn, aiOn) => {
+        func: (debugOn, aiOn, frogSpeed) => {
           window.__frogbotDebug = debugOn;
           window.__frogbotUseAI = aiOn;
+          window.__frogbotSpeed = frogSpeed;
         },
-        args: [debug, useAI],
+        args: [debug, useAI, speed],
       });
       await chrome.scripting.insertCSS({ target, files: CSS });
       await chrome.scripting.executeScript({ target, files: FILES });

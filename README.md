@@ -66,7 +66,7 @@ need no others):
 | --- | --- |
 | `activeTab` | Access to the current tab only, and only after you click the extension or press its shortcut. |
 | `scripting` | To add the frog, the highlights and the card to that tab. |
-| `storage` | To remember your settings locally: the debug view, the AI summary switch, whether the summary is open, whether you last used the expanded view and its width, and that the welcome page has been shown. |
+| `storage` | To remember your settings locally: the debug view, the AI summary switch, the frog's speed, whether the summary is open, whether you last used the expanded view and its width, and that the welcome page has been shown. |
 
 ## Install
 
@@ -252,6 +252,13 @@ Held-out accuracy: to be measured.
 
 ## Roadmap
 
+- **Step 22 part 2: a faster daily tool.** "Frog speed" in the popup (Full show, or Quick hop:
+  the same hops and flicks about 6x faster, results straight away); the coverage line ("Found 52
+  numbers · showing the 7 that matter") on the card, in the expanded view and in the Excel
+  Overview, with "Show all numbers" listing the rest; Copy as notes; Save as PDF (a printable
+  brief); the recall worksheet (`tests/browser/recall.py`); "∆ in %" columns in "€ million" tables
+  read as percentages, never euros.
+
 - **Step 22: expanded view polish.** Chevrons and "Show source" hints on rows that open;
   rounded duplicates merged ($1.6T and $1.58T), never across companies; share prices and share moves labelled with their
   company and direction; market cap, valuations and prices in "Markets and valuation"; short
@@ -425,6 +432,7 @@ python tests/browser/run_all.py --skip-live
 | `test_facts_pages.py` | Every fact's figure appears on its page, and none is junk; each page's company, ticker, published and period end dates |
 | `test_card.py` | The card's rows and order, dark mode, the bottom sheet, isolation from site CSS |
 | `test_card_actions.py` | Row clicks and pulses, the keyboard, Copy table, Download CSV, Download Excel (file structure, number formats, dates, widths, frozen header, filters; opened in Excel when it's installed) |
+| `test_step22.py` | Frog speed both ways (and reduced motion), the coverage line and its count, "Show all numbers" and its section (every number jumping to itself, exact restore), the Excel Overview's coverage line, Copy as notes (text, HTML, and pasted into Word when it's installed), Save as PDF (the print frame, the brief, a printed sample); screenshots in `test-pages/local/screens/step22/` |
 | `test_expanded.py` | The expanded view: opening (icon, link, E), collapsing, Escape order, ×, remembered view and width, resizing, the narrow full-window layout, tiles and rows jumping to their figures, sources, two-line rows, short periods, sections, filters, search, sort, the export menu and the Excel Overview sheet (opened in Excel), light and dark, reduced motion, exact restore; screenshots in `test-pages/local/screens/expanded/` |
 | `test_summary.py` | The summary on each page, its links, Copy summary, the remembered open/closed state |
 | `test_ai_summary.py` | The AI summary with a stand-in model: every availability state, the download button, checking, fallback, aborting, clean-up |
@@ -753,6 +761,39 @@ next time.
 - **Escape** closes the export menu, then goes back to the card; another Escape closes Frogbot.
   × closes everything. The panel shares the card's shadow root and clean-up, follows dark mode,
   and doesn't slide in with reduced motion.
+
+### Speed, coverage, notes and PDF
+
+- **Frog speed** (popup): **Full show** (the default) or **Quick hop**: the same hops and tongue
+  flicks with the animations about 6x shorter, scrolls that jump, no pauses between catches, and
+  the results (the card, or the expanded view if that's how it was left) as soon as the last figure
+  is caught. On the test page: about 2.6 seconds against 17 for the full show. Reduced motion keeps
+  its own instant movement either way. Stored as `speed` in `chrome.storage.local`.
+- **Coverage**: "Found 52 numbers · showing the 7 that matter" under the card's buttons, in the
+  expanded view's header and in the Excel Overview's title block. "Found" counts every non-junk
+  number in the extracted content: money, percentages, basis and percentage points, per-share
+  amounts, multiples and labelled counts (never periods, dates or years); "showing" is the card's
+  rows. `FrogbotFacts.coverage(units, facts)` works it out.
+- **Show all numbers** (a chip in the expanded view) adds a last section, "Other numbers on this
+  page", collapsed, grouped by type: every counted number that no fact has (by position, or the
+  same figure caught elsewhere), named by the words before it. Each row opens to its sentence and
+  "Show on page", which highlights the number there and then (Escape clears it with the rest).
+- **Copy as notes** (Export menu) puts two versions on the clipboard: plain text with "- " bullets
+  (company and title; date, period and address; the summary; key figures such as "Gross profit:
+  $209.9M (▲19.1% vs $176.2M, Q3 2026)"; guidance; "Figures taken directly from this page via
+  Frogbot"), and the same as simple HTML, which Word, Google Docs, OneNote and email paste with
+  bold headings and bullet lists.
+- **Save as PDF** (Export menu) builds a one-to-two page brief (header, coverage, summary, key
+  figure tiles, every section as a table, the source address and time, and the not-financial-advice
+  note) in a hidden frame of its own and opens the browser's print dialog on it: choose "Save as
+  PDF". White background, black text, no buttons, rows and tiles kept whole across pages. The
+  frame is styled with a constructed style sheet, so a site's content security policy can't strip
+  its styles, and removed after printing.
+- **Recall worksheet**: `tests/browser/recall.py` lists every counted number on the corpus pages
+  (page, number, sentence, Frogbot's label, shown Y/N) in `test-pages/local/corpus/recall.xlsx`,
+  with a "Should be caught? (Y/N)" column to fill in and a Summary sheet whose formulas give recall
+  per page and overall and list the numbers marked "should be caught" that Frogbot didn't show.
+  `--check` fills a copy with sample answers and confirms the formulas in Excel.
 
 ### The summary and the number checker
 

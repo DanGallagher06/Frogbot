@@ -80,6 +80,16 @@ kbd {
   cursor: pointer;
 }
 .option input { margin: 0; accent-color: var(--accent); }
+.option.select { justify-content: space-between; cursor: default; }
+.option select {
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+.option select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .note { margin: 4px 0 0 22px; color: var(--muted); font-size: 12px; line-height: 1.35; }
 .message { margin: 12px 0 0; color: var(--warn); }
 

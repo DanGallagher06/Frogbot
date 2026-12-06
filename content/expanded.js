@@ -92,6 +92,9 @@
     .ptitle { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ppage { margin: 2px 0 0; font-size: 12.5px; opacity: 0.92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pmeta { margin: 2px 0 0; font-size: 12px; opacity: 0.85; }
+    .pcoverage { margin: 1px 0 0; font-size: 12px; opacity: 0.85; }
+    .subhead { margin: 0; padding: 8px 16px 3px; color: var(--muted); font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; }
+    .subgroup[hidden] { display: none; }
     .hbtn {
       flex: none;
       width: 30px;
@@ -452,6 +455,7 @@
 
   // A row's name: the metric without its qualifiers (they're tags), or a guessed label in quotes.
   function rowName(f) {
+    if (f.otherNumber) return f.label;
     if (f.labelConfidence === "low") return `“${f.label}”`;
     return (f.metric || f.label).replace(/^Guidance:\s*/, "");
   }
@@ -462,6 +466,39 @@
     else if (f.role === "estimate") tags.push("estimate");
     if (f.role === "assumption") tags.push("assumption");
     return tags;
+  }
+
+  // "Other numbers on this page", by type.
+  const OTHER_TYPES = {
+    money: "Money",
+    perShare: "Per share",
+    percent: "Percentages",
+    basisPoints: "Basis points",
+    percentagePoints: "Percentage points",
+    multiple: "Multiples",
+    count: "Counts",
+  };
+  // A number no fact caught, as a row: named by up to five words before it in its sentence.
+  function otherRow(entry, i) {
+    const text = String(entry.text || "");
+    const at = text.indexOf(entry.raw);
+    const before = (at > 0 ? text.slice(0, at) : "").replace(/[|]/g, " ").trim().split(/\s+/).filter(Boolean).slice(-5).join(" ");
+    return {
+      id: `other-${i}`,
+      otherNumber: entry,
+      label: before ? `…${before}` : "(no words before it)",
+      metric: null,
+      qualifiers: [],
+      display: entry.raw,
+      raw: entry.raw,
+      type: entry.type,
+      sentence: text,
+      period: null,
+      role: "other",
+      labelConfidence: "high",
+      blockIndex: entry.blockIndex,
+      matchStart: entry.start,
+    };
   }
 
   function formatDate(iso) {
@@ -541,6 +578,8 @@
     const published = formatDate(page.publishedDate);
     const count = `${facts.length} figure${facts.length === 1 ? "" : "s"} caught`;
     titles.appendChild(el("p", "pmeta", published ? `Published ${published} · ${count}` : count));
+    const coverage = options.coverage || null;
+    if (coverage) titles.appendChild(el("p", "pcoverage", Facts.coverageLine(coverage)));
     const collapse = el("button", "hbtn collapse");
     collapse.type = "button";
     collapse.innerHTML = COLLAPSE_SVG;
@@ -627,7 +666,11 @@
     // ---- 4. All figures ----
     const groups = Facts.viewGroups(facts);
     const all = groups.flatMap((g) => g.facts);
-    const state = { query: "", gaap: null, change: false, hideLow: false, sort: "page" };
+    // Numbers no fact caught, as rows of their own (named by the words before them), shown with
+    // "Show all numbers" in a last section grouped by type.
+    const others = (coverage ? coverage.others : []).map((entry, i) => otherRow(entry, i));
+    if (others.length) groups.push({ key: "other", title: "Other numbers on this page", facts: others });
+    const state = { query: "", gaap: null, change: false, hideLow: false, sort: "page", showAll: false };
     let tools = null;
     let resetFilters = () => {};
     if (all.length) {
@@ -672,12 +715,14 @@
       const nonGaapChip = both ? chip("non-gaap", "Non-GAAP") : null;
       const changeChip = chip("change", "Has change");
       const lowChip = chip("low", "Hide low confidence");
+      const allNumbersChip = others.length ? chip("numbers", "Show all numbers") : null;
       const syncChips = () => {
         allChip.setAttribute("aria-pressed", String(!state.gaap && !state.change && !state.hideLow));
         if (gaapChip) gaapChip.setAttribute("aria-pressed", String(state.gaap === "gaap"));
         if (nonGaapChip) nonGaapChip.setAttribute("aria-pressed", String(state.gaap === "non-gaap"));
         changeChip.setAttribute("aria-pressed", String(state.change));
         lowChip.setAttribute("aria-pressed", String(state.hideLow));
+        if (allNumbersChip) allNumbersChip.setAttribute("aria-pressed", String(state.showAll));
       };
       chips.addEventListener("click", (event) => {
         const b = event.target.closest(".chip");
@@ -687,6 +732,7 @@
         else if (key === "gaap" || key === "non-gaap") state.gaap = state.gaap === key ? null : key;
         else if (key === "change") state.change = !state.change;
         else if (key === "low") state.hideLow = !state.hideLow;
+        else if (key === "numbers") state.showAll = !state.showAll;
         syncChips();
         apply();
       });
@@ -816,19 +862,37 @@
       const list = el("div", "sec-rows");
       const rowsByFact = new Map(g.facts.map((f) => [f, buildRow(f)]));
       for (const [f, r] of rowsByFact) factOfRow.set(r, f);
-      for (const r of rowsByFact.values()) list.appendChild(r);
+      // Other numbers: grouped by type under small headings.
+      const subgroups = new Map();
+      if (g.key === "other") {
+        for (const [f, r] of rowsByFact) {
+          const type = OTHER_TYPES[f.type] ? f.type : "count";
+          if (!subgroups.has(type)) subgroups.set(type, el("div", "subgroup"));
+          r._list = subgroups.get(type);
+        }
+      }
+      if (subgroups.size) {
+        for (const type of Object.keys(OTHER_TYPES)) {
+          const box = subgroups.get(type);
+          if (!box) continue;
+          box.dataset.type = type;
+          box.appendChild(el("h4", "subhead", OTHER_TYPES[type]));
+          list.appendChild(box);
+        }
+      }
+      for (const r of rowsByFact.values()) (r._list || list).appendChild(r);
       const setOpen = (open) => {
         sec.classList.toggle("collapsed", !open);
         toggle.setAttribute("aria-expanded", String(open));
       };
-      setOpen(g.key !== "also"); // "Also caught" starts collapsed
+      setOpen(g.key !== "also" && g.key !== "other"); // "Also caught" and other numbers start collapsed
       toggle.addEventListener("click", () => setOpen(sec.classList.contains("collapsed")));
       const h = el("h3", "sec-head");
       h.style.margin = "0";
       h.appendChild(toggle);
       sec.append(h, list);
       body.appendChild(sec);
-      return { g, sec, list, countEl, rowsByFact, open: setOpen };
+      return { g, sec, list, countEl, rowsByFact, open: setOpen, subgroups };
     });
     const longest = Math.max(0, ...all.map((f) => (f.period ? short(f.period.text).length : 0) + (doubts(f).length ? 2 : 0)));
     root.style.setProperty("--pw", `${Math.min(Math.max(longest * 0.6 + 0.4, 4), 9.5).toFixed(1)}em`);
@@ -860,12 +924,14 @@
             setRowOpen(row, false);
             openRow = null;
           }
-          s.list.appendChild(row); // in sort order
+          (row._list || s.list).appendChild(row); // in sort order
           if (ok) n++;
         }
+        for (const box of s.subgroups.values()) box.hidden = ![...box.querySelectorAll(".row")].some((r) => !r.hidden);
         s.countEl.textContent = String(n);
-        s.sec.hidden = n === 0;
-        shown += n;
+        const extra = s.g.key === "other";
+        s.sec.hidden = n === 0 || (extra && !state.showAll);
+        if (!extra) shown += n;
       }
       nomatch.hidden = shown > 0 || !all.length;
     }
@@ -893,6 +959,7 @@
       ["copy", "Copy table", () => kit.actions.copyTable()],
     ];
     if (options.summary && options.summary.sentences && options.summary.sentences.length) items.push(["copy-summary", "Copy summary", () => kit.actions.copySummary()]);
+    items.push(["copy-notes", "Copy as notes", () => kit.actions.copyNotes()], ["pdf", "Save as PDF", () => kit.actions.savePdf()]);
     for (const [key, text, run] of items) {
       const li = el("li");
       li.setAttribute("role", "none");
@@ -904,6 +971,7 @@
         exportBtn.focus();
         const result = await run();
         if (key.startsWith("copy")) status.textContent = result ? "Copied ✓" : "Copy failed";
+        else if (key === "pdf") status.textContent = result ? "" : "Couldn't open the print dialog";
         else status.textContent = "Downloaded ✓";
         setTimeout(() => (status.textContent = ""), 1600);
       });

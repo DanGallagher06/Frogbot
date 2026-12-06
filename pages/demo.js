@@ -27,9 +27,10 @@
   }
 
   async function release() {
-    const { debug, useAI } = await settings();
+    const { debug, useAI, speed } = await settings();
     window.__frogbotDebug = debug;
     window.__frogbotUseAI = useAI;
+    window.__frogbotSpeed = speed;
     for (const file of FILES) await run(file);
   }
 

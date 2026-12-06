@@ -26,6 +26,15 @@ aiSwitch.addEventListener("change", () => {
   chrome.storage.local.set({ useAI: aiSwitch.checked });
 });
 
+// "Frog speed": the full show (default), or a quick hop with the results straight away.
+const speedSelect = document.getElementById("speed");
+chrome.storage.local.get({ speed: "full" }).then(({ speed }) => {
+  speedSelect.value = speed === "quick" ? "quick" : "full";
+});
+speedSelect.addEventListener("change", () => {
+  chrome.storage.local.set({ speed: speedSelect.value });
+});
+
 // Say so when this computer can't run the on-device model (no Summarizer API, or the browser
 // reports it unavailable), so the switch doesn't promise something it can't do.
 (async () => {

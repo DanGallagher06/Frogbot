@@ -240,6 +240,7 @@
       font-size: 10px;
       font-weight: 600;
     }
+    .coverage { margin: 0 0 3px; }
     .foot {
       flex: none;
       padding: 8px 14px 9px;
@@ -632,6 +633,7 @@
     }
     actions.appendChild(download);
     foot.appendChild(actions);
+    if (options.coverage) foot.appendChild(el("div", "coverage", window.FrogbotFacts.coverageLine(options.coverage)));
     foot.appendChild(el("div", "note", "Figures taken directly from this page · Not financial advice"));
     root.appendChild(foot);
     root.addEventListener("keydown", (event) => {
@@ -850,6 +852,200 @@
     return XLSX_COLUMNS.map((c) => (c in cells ? cells[c] : r[c] == null || r[c] === "" ? null : String(r[c])));
   }
 
+  // ---- Copy as notes (step 22 part 2) ----
+
+  // The pieces both the notes and the PDF brief use: title, dates, the headline period, the
+  // summary, key figures and guidance (the card's main rows), each with its change, prior and period.
+  function takeaway() {
+    const { facts, options, rows } = current;
+    const page = options.page || {};
+    const short = window.FrogbotFacts.shortPeriod;
+    const main = rows.filter((r) => r.primary && r.fact.labelConfidence !== "low").map((r) => r.fact);
+    const periods = new Map();
+    for (const f of main) if (f.period && f.role !== "guidance") periods.set(f.period.text, (periods.get(f.period.text) || 0) + 1);
+    const period = [...periods.entries()].sort((a, b) => b[1] - a[1])[0];
+    const published = page.publishedDate ? new Date(`${page.publishedDate}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : null;
+    const name = (f) => f.label.replace(/^Guidance:\s*/, "");
+    const detail = (f) => {
+      const parts = [];
+      const move = f.direction ? `${ARROW[f.direction]}${f.change ? f.change.display.replace(/^[+\-−]/, "") : ""}` : "";
+      const prior = f.prior ? `vs ${f.prior.display}` : "";
+      if (move || prior) parts.push([move, prior].filter(Boolean).join(" "));
+      if (f.period) parts.push(short(f.period.text));
+      return parts.join(", ");
+    };
+    const line = (f) => `${name(f)}: ${f.display}${detail(f) ? ` (${detail(f)})` : ""}`;
+    return {
+      title: [companyText(page), page.title || document.title].filter(Boolean).join(" – ") || "Frogbot",
+      meta: [published && `Published ${published}`, period && short(period[0]), location.href].filter(Boolean),
+      summary: (currentSummary || options.summary || { sentences: [] }).sentences.map((s) => s.text),
+      key: main.filter((f) => f.role !== "guidance"),
+      guidance: main.filter((f) => f.role === "guidance"),
+      line,
+      facts,
+      options,
+    };
+  }
+
+  // Plain text with a little markdown ("- " bullets), which pastes cleanly anywhere.
+  function notesText() {
+    const t = takeaway();
+    const out = [t.title, t.meta.join(" · "), ""];
+    if (t.summary.length) out.push("Summary", ...t.summary.map((s) => `- ${s}`), "");
+    if (t.key.length) out.push("Key figures", ...t.key.map((f) => `- ${t.line(f)}`), "");
+    if (t.guidance.length) out.push("Guidance", ...t.guidance.map((f) => `- ${t.line(f)}`), "");
+    out.push("Figures taken directly from this page via Frogbot");
+    return out.join("\n") + "\n";
+  }
+
+  // The same notes as simple HTML, for editors that paste formatting (Word, Docs, OneNote, email).
+  function notesHtml() {
+    const t = takeaway();
+    const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const list = (items) => `<ul>${items.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>`;
+    const parts = [`<p><b>${esc(t.title)}</b><br>${t.meta.map(esc).join(" · ")}</p>`];
+    if (t.summary.length) parts.push(`<p><b>Summary</b></p>${list(t.summary)}`);
+    if (t.key.length) parts.push(`<p><b>Key figures</b></p>${list(t.key.map(t.line))}`);
+    if (t.guidance.length) parts.push(`<p><b>Guidance</b></p>${list(t.guidance.map(t.line))}`);
+    parts.push("<p><i>Figures taken directly from this page via Frogbot</i></p>");
+    return `<div>${parts.join("")}</div>`;
+  }
+
+  // Copies plain text and HTML together (rich editors take the HTML); falls back to plain text.
+  async function copyRich(text, html, container) {
+    try {
+      if (navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([
+          new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }), "text/html": new Blob([html], { type: "text/html" }) }),
+        ]);
+        return true;
+      }
+    } catch {
+      // Fall back to plain text below.
+    }
+    return copyText(text, container);
+  }
+
+  // ---- Save as PDF (step 22 part 2): a printable brief ----
+
+  const BRIEF_CSS = `
+    @page { size: A4; margin: 16mm 14mm; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #ffffff; color: #111111; font: 10.5pt/1.45 "Segoe UI", system-ui, Arial, sans-serif; }
+    h1 { margin: 0 0 2pt; font-size: 17pt; line-height: 1.2; }
+    .meta { margin: 0; color: #444444; font-size: 9.5pt; }
+    .url { margin: 2pt 0 0; color: #444444; font-size: 8.5pt; overflow-wrap: anywhere; }
+    .band { margin: 0 0 12pt; padding: 0 0 8pt; border-bottom: 2pt solid #2e9d4f; }
+    h2 { margin: 14pt 0 5pt; font-size: 11pt; text-transform: uppercase; letter-spacing: 0.04em; color: #1b5f30; break-after: avoid; }
+    ul { margin: 0; padding-left: 14pt; }
+    li { margin: 1.5pt 0; }
+    .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6pt; }
+    .tile { padding: 6pt 8pt; border: 0.75pt solid #9aa59c; border-radius: 4pt; break-inside: avoid; }
+    .tile .m { color: #444444; font-size: 8.5pt; font-weight: 600; }
+    .tile .f { font-size: 14pt; font-weight: 700; }
+    .tile .d { color: #333333; font-size: 8.5pt; }
+    table { width: 100%; border-collapse: collapse; font-size: 9.5pt; font-variant-numeric: tabular-nums; }
+    thead { display: table-header-group; }
+    th { text-align: left; font-size: 8.5pt; color: #444444; border-bottom: 1pt solid #111111; padding: 3pt 4pt; }
+    td { border-bottom: 0.5pt solid #c8cfc9; padding: 3pt 4pt; vertical-align: top; }
+    tr { break-inside: avoid; }
+    td.n, th.n { text-align: right; white-space: nowrap; }
+    .section { break-inside: auto; }
+    .foot { margin-top: 14pt; padding-top: 6pt; border-top: 0.75pt solid #9aa59c; color: #444444; font-size: 8.5pt; }
+  `;
+
+  // Builds the brief into a document: header block, coverage, summary, key figure tiles, the
+  // sections as tables, the source and date, and the not-financial-advice note.
+  function buildBrief(doc) {
+    const t = takeaway();
+    const short = window.FrogbotFacts.shortPeriod;
+    const h = (tag, cls, text) => {
+      const node = doc.createElement(tag);
+      if (cls) node.className = cls;
+      if (text != null) node.textContent = text;
+      return node;
+    };
+    doc.title = `Frogbot – ${t.title}`;
+    const body = doc.body;
+    body.replaceChildren();
+    const band = body.appendChild(h("header", "band"));
+    band.append(h("h1", null, t.title), h("p", "meta", t.meta.filter((m) => m !== location.href).join(" · ")));
+    const coverage = t.options.coverage;
+    if (coverage) band.appendChild(h("p", "meta", window.FrogbotFacts.coverageLine(coverage)));
+    band.appendChild(h("p", "url", location.href));
+    if (t.summary.length) {
+      body.appendChild(h("h2", null, "Summary"));
+      const ul = body.appendChild(h("ul"));
+      for (const s of t.summary) ul.appendChild(h("li", null, s));
+    }
+    const tiles = t.key.concat(t.guidance).slice(0, 6);
+    if (tiles.length) {
+      body.appendChild(h("h2", null, "Key figures"));
+      const grid = body.appendChild(h("div", "tiles"));
+      for (const f of tiles) {
+        const tile = grid.appendChild(h("div", "tile"));
+        const detail = [f.direction ? `${ARROW[f.direction]} ${f.change ? f.change.display.replace(/^[+\-−]/, "") : DIRECTION_WORD[f.direction]}` : "", f.period ? short(f.period.text) : "", f.prior ? `vs ${f.prior.display}` : ""].filter(Boolean).join(" · ");
+        tile.append(h("div", "m", metricText(f)), h("div", "f", f.display), h("div", "d", detail));
+      }
+    }
+    for (const g of window.FrogbotFacts.viewGroups(t.facts)) {
+      const sec = body.appendChild(h("section", "section"));
+      sec.appendChild(h("h2", null, `${g.title} (${g.facts.length})`));
+      const table = sec.appendChild(h("table"));
+      const head = table.appendChild(h("thead")).appendChild(h("tr"));
+      [["Metric", ""], ["Figure", "n"], ["Change", "n"], ["Prior", "n"], ["Period", ""]].forEach(([text, cls]) => head.appendChild(h("th", cls, text)));
+      const tbody = table.appendChild(h("tbody"));
+      for (const f of g.facts) {
+        const tr = tbody.appendChild(h("tr"));
+        const name = f.labelConfidence === "low" ? `“${f.label}”` : f.label.replace(/^Guidance:\s*/, "");
+        const change = f.direction ? `${ARROW[f.direction]} ${f.change ? f.change.display.replace(/^[+\-−]/, "") : ""}`.trim() : "";
+        tr.append(h("td", null, name), h("td", "n", f.display), h("td", "n", change), h("td", "n", f.prior ? f.prior.display : ""), h("td", null, f.period ? short(f.period.text) : ""));
+      }
+    }
+    const foot = body.appendChild(h("footer", "foot"));
+    const captured = new Date().toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    foot.append(h("div", null, `Source: ${location.href}`), h("div", null, `Captured ${captured} by Frogbot · Figures taken directly from this page · Not financial advice`));
+    return doc;
+  }
+
+  // The brief as a standalone HTML page (for checks and samples).
+  function briefHtml() {
+    const doc = document.implementation.createHTMLDocument("Frogbot");
+    buildBrief(doc);
+    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${doc.title.replace(/</g, "&lt;")}</title><style>${BRIEF_CSS}</style></head>${doc.body.outerHTML}</html>`;
+  }
+
+  // Opens the print dialog on the brief, in a hidden frame of its own (so only the brief prints;
+  // the user picks "Save as PDF"). The frame is styled with a constructed style sheet, which the
+  // page's content security policy can't block, and removed after printing.
+  function printBrief(container) {
+    const frame = el("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    frame.style.cssText = "position: fixed; right: 0; bottom: 0; width: 794px; height: 1123px; border: 0; opacity: 0; pointer-events: none;";
+    container.appendChild(frame);
+    try {
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      doc.open();
+      doc.write("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"></head><body></body></html>");
+      doc.close();
+      const sheet = new win.CSSStyleSheet();
+      sheet.replaceSync(BRIEF_CSS);
+      doc.adoptedStyleSheets = [sheet];
+      buildBrief(doc);
+      const done = () => setTimeout(() => frame.remove(), 0);
+      win.addEventListener("afterprint", done, { once: true });
+      win.focus();
+      win.print();
+      setTimeout(() => frame.isConnected && frame.remove(), 60000);
+      return true;
+    } catch {
+      frame.remove();
+      return false;
+    }
+  }
+
   // The "Overview" sheet, laid out like the expanded view: a title block, the summary, then one
   // table per section (Metric, Figure, Change, Prior, Period), figures formatted as on the card.
   const OVERVIEW_COLUMNS = ["Metric", "Figure", "Change", "Prior", "Period"];
@@ -861,6 +1057,8 @@
     if (pageTitle) rows.push([collapse(pageTitle)]);
     rows.push([location.href]);
     rows.push([[page && page.publishedDate ? `Published ${page.publishedDate}` : null, `Captured ${capturedAt.slice(0, 10)}`].filter(Boolean).join(" · ")]);
+    const coverage = current && current.options.coverage;
+    if (coverage) rows.push([window.FrogbotFacts.coverageLine(coverage)]);
     rows.push([]);
     if (summary && summary.sentences && summary.sentences.length) {
       rows.push([{ string: summary.kind === "ai" ? "AI summary (every number checked)" : "Summary (built from page figures)", bold: true }]);
@@ -1046,7 +1244,9 @@
     const jump = (f) => {
       // A full-window panel would hide the figure: back to the card first.
       if (panel && panel.isFullWindow()) window.FrogbotCard.collapse({ focus: false });
-      if (options.onJump) options.onJump(f, bestSource(f));
+      if (f.otherNumber) {
+        if (options.onJumpNumber) options.onJumpNumber(f.otherNumber);
+      } else if (options.onJump) options.onJump(f, bestSource(f));
     };
     const kit = {
       el, FACE_SVG, ARROW, DIRECTION_WORD, DOT, metricText, companyText,
@@ -1059,6 +1259,8 @@
         csv: () => downloadCsv(rows, also, panel.root, options.page),
         copyTable: () => copyText(tableText(rows, options.page), panel.root),
         copySummary: () => copyText(summaryText(currentSummary || options.summary), panel.root),
+        copyNotes: () => copyRich(notesText(), notesHtml(), panel.root),
+        savePdf: () => printBrief(panel.root),
       },
     };
     const built = window.FrogbotExpanded.build(facts, {
@@ -1151,6 +1353,14 @@
       return Boolean(card && expanded);
     },
 
+    // The notes and the PDF brief as they'd be copied or printed (read-only; for checks).
+    notes() {
+      return card ? { text: notesText(), html: notesHtml() } : null;
+    },
+    briefHtml() {
+      return card ? briefHtml() : null;
+    },
+
     // Escape: closes the export menu, else collapses the expanded view. False when there was
     // nothing to do (then Escape closes Frogbot, as before).
     escape() {
@@ -1161,9 +1371,9 @@
     },
 
     // Opens the expanded view if that's how the user last left it. Call once the card is in.
-    async restoreView() {
+    async restoreView({ animate = true } = {}) {
       const saved = await prefs;
-      if (card && saved && saved[VIEW_KEY] && !expanded) await this.expand({ remember: false });
+      if (card && saved && saved[VIEW_KEY] && !expanded) await this.expand({ remember: false, animate });
     },
 
     // Shows a card laid out with show(facts, { hidden: true }). options.origin ({x, y} in

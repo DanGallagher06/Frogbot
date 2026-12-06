@@ -1688,7 +1688,53 @@
     return VIEW_SECTIONS.map(([key, title]) => ({ key, title, facts: lists.get(key).sort(pageOrder) })).filter((s) => s.facts.length);
   }
 
-  const FrogbotFacts = { buildFacts, dominantPeriod, cardRows, metricNear, directionNear, pageIdentity, periodEnds, periodEndFor, isoDate, symbol, shortPeriod, viewGroups, VIEW_SECTIONS };
+  // ---- Coverage (step 22 part 2): every number found, and the ones not shown ----
+
+  // The numbers that count: money, percentages, basis and percentage points, per-share amounts,
+  // multiples, and counts with a label (operational figures). Never junk, periods or dates.
+  const COUNTED = new Set(["money", "percent", "basisPoints", "percentagePoints", "perShare", "multiple"]);
+  const counted = (n) => !n.junk && (COUNTED.has(n.type) || (n.type === "count" && Boolean(n.operational)));
+  // units: every unit built from the extracted content (sentences and table rows); facts: the
+  // run's fact records. Returns { found, shown, numbers: [{ key, blockIndex, start, end, raw,
+  // type, text, factId, unit, n }], others } where key is "blockIndex:offset" (as facts' sources
+  // and the page's marks record them), factId the fact that has the number (any fact, including
+  // priors and linked changes: caught right there, or the same figure caught elsewhere, such as
+  // "$61.3 million" in prose and "$61.3" in the table), shown the card's rows, and others the
+  // numbers no fact has, in page order.
+  const kindOf = (type) => (type === "perShare" ? "money" : type);
+  const writtenNumber = (raw) => {
+    const m = String(raw || "").match(/\d[\d,]*(?:\.\d+)?/);
+    return m ? m[0].replace(/,/g, "") : null;
+  };
+  function coverage(units, facts) {
+    const caught = new Map();
+    const figures = new Map(); // "kind|number as written" -> fact id
+    for (const f of facts) {
+      for (const s of f.sources || []) caught.set(`${s.blockIndex}:${s.matchStart}`, f.id);
+      const w = writtenNumber(f.raw);
+      if (w && !figures.has(`${kindOf(f.type)}|${w}`)) figures.set(`${kindOf(f.type)}|${w}`, f.id);
+    }
+    const seen = new Set();
+    const numbers = [];
+    for (const unit of units) {
+      const blockIndex = unit.blockIndexes ? unit.blockIndexes[0] : 0;
+      const base = unit.kind === "row" || !unit.sentence ? 0 : unit.sentence.start;
+      for (const n of unit.numbers || []) {
+        if (!counted(n)) continue;
+        const key = `${blockIndex}:${base + n.start}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const factId = caught.get(key) || figures.get(`${kindOf(n.type)}|${writtenNumber(n.raw)}`) || null;
+        numbers.push({ key, blockIndex, start: base + n.start, end: base + n.end, raw: n.raw, type: n.type, text: collapse(unit.text), factId, unit, n });
+      }
+    }
+    numbers.sort((a, b) => a.blockIndex - b.blockIndex || a.start - b.start);
+    return { found: numbers.length, shown: cardRows(facts).rows.length, numbers, others: numbers.filter((x) => !x.factId) };
+  }
+  // "Found 42 numbers · showing the 12 that matter".
+  const coverageLine = (c) => (c ? `Found ${c.found} number${c.found === 1 ? "" : "s"} · showing the ${c.shown} that matter` : "");
+
+  const FrogbotFacts = { coverage, coverageLine, buildFacts, dominantPeriod, cardRows, metricNear, directionNear, pageIdentity, periodEnds, periodEndFor, isoDate, symbol, shortPeriod, viewGroups, VIEW_SECTIONS };
   if (typeof window !== "undefined" && !window.FrogbotFacts) window.FrogbotFacts = FrogbotFacts;
   if (typeof module !== "undefined" && module.exports) module.exports = FrogbotFacts;
 })();

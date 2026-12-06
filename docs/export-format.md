@@ -66,7 +66,8 @@ The .xlsx file is built in the browser by `content/xlsx.js`, a small hand-writte
 two sheets:
 
 - **Overview** (first, for reading): a title block (the company and ticker, the page's title,
-  its address, and the published and captured dates), the summary, then one table per section of
+  its address, the published and captured dates, and the coverage line: "Found 52 numbers ·
+  showing the 7 that matter"), the summary, then one table per section of
   the expanded view (Reported results, Guidance and outlook, Market moves, Operations, Estimates
   and comparisons, Also caught), each with a bold heading and count and the columns Metric,
   Figure, Change, Prior and Period. Figures, changes and priors are numbers formatted as on the

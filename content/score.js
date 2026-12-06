@@ -830,8 +830,9 @@
   const FORWARD_CUE = /\b(?:expects?|expected|expecting|anticipates?|anticipated|forecasts?|forecasted|projects?|projected|outlook|guidance|guides?)\b|\bnext (?:quarter|year)\b/i;
   // "Lilypad expects", "the company anticipates", "is raising its full-year guidance".
   const COMPANY_FORWARD = /\b(?:the company|company|we|management|the board|[A-Z][A-Za-z.&'-]+(?:\s+(?:Holdings|Inc\.?|Corp\.?|Corporation|Group|Platforms))?)\s+(?:now\s+|still\s+|also\s+)?(?:expects|anticipates|forecasts|projects|guides|raised its (?:\w+\s+)?(?:guidance|outlook|forecast)|is raising its (?:[\w-]+\s+){0,3}(?:guidance|outlook|forecast))\b/;
-  // "outlook for Q4", "full-year guidance", "fiscal 2027 outlook", "next quarter".
-  const PERIOD_FORWARD = /\b(?:outlook|guidance|forecast)\s+(?:for|of)\s+(?:the\s+)?(?:fourth|third|second|first|next|coming|full[\s-]year|fiscal|current|Q[1-4]|\d{4})|\b(?:full[\s-]year|annual|fiscal(?:\s+(?:year\s+)?\d{4})?|quarterly|next[\s-]quarter|\d{4})(?:\s+[\w-]+){0,2}\s+(?:guidance|outlook|forecast)\b|\bnext (?:quarter|year|fiscal year)\b/i;
+  // "outlook for Q4", "full-year guidance", "fiscal 2027 outlook", "next quarter", and SAP's
+  // "towards the upper end of the outlook range of €36.3 – 36.8 billion".
+  const PERIOD_FORWARD = /\boutlook range\b|\b(?:upper|lower) end of (?:the |its |our )?(?:outlook|guidance|forecast)\b|\b(?:outlook|guidance|forecast)\s+(?:for|of)\s+(?:the\s+)?(?:fourth|third|second|first|next|coming|full[\s-]year|fiscal|current|Q[1-4]|\d{4})|\b(?:full[\s-]year|annual|fiscal(?:\s+(?:year\s+)?\d{4})?|quarterly|next[\s-]quarter|\d{4})(?:\s+[\w-]+){0,2}\s+(?:guidance|outlook|forecast)\b|\bnext (?:quarter|year|fiscal year)\b/i;
   // A passive "is expected to" counts only with a company metric ("Revenue is expected to
   // be $54.0 billion"), not for the economy ("GDP growth is expected to be robust").
   const PASSIVE_FORWARD = /\b(?:is|are) expected to\b/i;

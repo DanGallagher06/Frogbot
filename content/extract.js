@@ -466,6 +466,20 @@
   // A table's column-header row: the last <thead> row, else the first row of <th> cells,
   // else an early row whose cells are mostly periods ("Q3 2026", "FY25").
   // A cell's first column index, with colspans counted.
+  // A table column of percentages, whatever the table's units note says.
+  const PERCENT_COLUMN = /%|\bper\s?cent\b|\bpct\b|\bconstant currenc|\bconst\.?\s*curr/i;
+  // Is v the growth (in %) from the second to the first of two neighbouring amounts before it?
+  // Within a point, or 10% of v, since the amounts shown are rounded.
+  function isGrowthOf(v, amounts) {
+    for (let i = 0; i + 1 < amounts.length; i++) {
+      const [a, b] = [amounts[i], amounts[i + 1]];
+      if (!b || !Number.isFinite(a / b)) continue;
+      const growth = (a / b - 1) * 100;
+      if (Math.abs(growth - v) <= Math.max(1, Math.abs(v) * 0.1)) return true;
+    }
+    return false;
+  }
+
   function columnOf(tr, cell) {
     let col = 0;
     for (const c of tr.cells) {
@@ -731,16 +745,36 @@
     // A bare number with a "%" (or "pts") cell right after it is a percentage written across two
     // cells ("74.8 | %"). Rows of ratios, margins, rates and counts of people or shares stay as
     // they are.
+    // The units note applies only to money columns: a column headed "%", "Δ in %", "% change" or
+    // "change at constant currencies" holds percentages ("Cloud revenue | 6,668 | 5,290 | 26"
+    // under "∆ in %" is 26%, never €26 million). Without a header, a number that's the growth
+    // between two earlier figures in the row (6,668 on 5,290 is 26%) is a percentage too, and so
+    // is the one right after it (the same growth at constant currencies).
     if (header.currency) {
       const labelEnd = spans.length ? spans[0][1] : 0;
       const label = spans.length ? spans[0][3] : "";
       const ratioRow = /\bmargins?\b|%|\bpercent|\bratio\b|\brates?\b|\bper share\b|\bpp\b|\bbasis points\b|\bbps\b|\bheadcount\b|\bemployees\b|\bnumber of\b|\bshares\b|\bdays\b/i.test(label);
+      const columnHeader = (n) => {
+        const span = spans.find(([start, end]) => n.start >= start && n.start < end);
+        return span && header.texts.length ? header.texts[columnOf(tr, span[2])] || "" : "";
+      };
+      const amounts = [];
+      let lastPercent = null;
       numbers = numbers.map((n) => {
         if (n.type !== "count" || n.junk || n.start < labelEnd) return n;
         const next = rowText.slice(n.end);
         if (/^\s*\|\s*%/.test(next)) return { ...n, type: "percent" };
         if (/^\s*\|\s*pts?\b/i.test(next)) return { ...n, type: "percentagePoints" };
-        return ratioRow ? n : { ...n, type: "money", currency: header.currency };
+        if (ratioRow) return n;
+        const head = columnHeader(n);
+        const percent = PERCENT_COLUMN.test(head) || (!head && (isGrowthOf(n.value, amounts) || (lastPercent && lastPercent.end + 6 >= n.start && Math.abs(n.value - lastPercent.value) <= 10)));
+        if (percent && Math.abs(n.value) < 1000) {
+          lastPercent = n;
+          return { ...n, type: "percent" };
+        }
+        lastPercent = null;
+        amounts.push(n.value);
+        return { ...n, type: "money", currency: header.currency };
       });
     }
     const figureCells = [];
