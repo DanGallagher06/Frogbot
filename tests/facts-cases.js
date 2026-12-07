@@ -1442,6 +1442,140 @@
       ],
     },
 
+    // ---- Step 23: segment and product growth (Microsoft, Coca-Cola) ----
+    {
+      units: ["· Azure revenue increased 48%"],
+      expect: [{ label: "Azure revenue", display: "48%", role: "change", direction: "up", section: "results" }],
+    },
+    {
+      units: ["· Microsoft 365 consumer cloud revenue increased 17% (up 16% in constant currency)"],
+      expect: [
+        { label: "Microsoft 365 consumer cloud revenue", display: "17%", role: "change", direction: "up" },
+        { display: "16%" },
+      ],
+    },
+    {
+      units: ["· Industry solutions cloud revenue increased 10%"],
+      expect: [{ label: "Industry solutions cloud revenue", display: "10%", direction: "up" }],
+    },
+    {
+      units: ["· XBOX content and services revenue decreased 2% (down 1% in constant currency)"],
+      expect: [
+        { label: "XBOX content and services revenue", display: "2%", direction: "down" },
+        { display: "1%" },
+      ],
+    },
+    {
+      units: ["Revenue in Devices and Consumer was $15.5 billion and decreased 3%, with the following business highlights:"],
+      expect: [
+        { label: "Devices and Consumer revenue", display: "$15.5B", direction: "down", change: "3%" },
+        { display: "3%", role: "change", linked: true },
+      ],
+    },
+    {
+      units: [{ row: ["XBOX content and services revenue", "(2)%", "1%", "(1)%"], headers: [null, "Percentage change", "Currency impact", "Constant currency"] }],
+      expect: [
+        { label: "XBOX content and services revenue", display: "−2%", role: "change", direction: "down" },
+        {}, {},
+      ],
+    },
+    {
+      units: ["Sparkling flavors grew 3%, driven by growth in Asia Pacific, Latin America and Europe."],
+      expect: [{ label: "Sparkling flavors", display: "3%", direction: "up", labelConfidence: "medium" }],
+    },
+    {
+      // Plain words aren't a segment: "Analysts expected revenue" is revenue.
+      units: ["Net revenues grew 7% to $13.4 billion."],
+      expect: [{ label: "Revenue", display: "7%" }, { label: "Revenue", display: "$13.4B" }],
+    },
+
+    {
+      // The reported growth in a later clause keeps the segment named at the start.
+      units: ["· Microsoft 365 commercial cloud revenue increased 18% (up 19% in constant currency) on an adjusted basis, normalized for a 1-point benefit from in-period revenue recognition in the prior year, and increased 17% (up 18% in constant currency) on a reported basis"],
+      expect: [
+        // (The constant-currency 18% of the reported figure is the same as the adjusted 18%: one fact.)
+        { label: "Microsoft 365 commercial cloud revenue", display: "18%", sources: 2 },
+        { display: "19%" },
+        { label: "Microsoft 365 commercial cloud revenue", display: "17%", direction: "up" },
+      ],
+    },
+    {
+      // Economic activity after the figure.
+      units: ["The Coca-Cola system supports nearly 1 million jobs throughout the value chain and contributes approximately $85 billion in annual economic activity in the United States."],
+      expect: [{ label: "US annual economic activity", display: "$85B", section: "economy" }],
+    },
+
+    // ---- Step 23: non-GAAP and bridge items (Coca-Cola) ----
+    {
+      units: ["Comparable currency neutral operating income (non-GAAP) grew 14%, primarily driven by organic revenue (non-GAAP) growth."],
+      expect: [{ label: "Comparable currency neutral non-GAAP operating income", display: "14%", qualifiers: ["comparable", "currency neutral", "non-GAAP"], direction: "up" }],
+    },
+    {
+      units: [{ row: ["Underlying effective tax rate (non-GAAP)", "19.7%", "19.9%"], headers: [null, "Q3 2026", "Q3 2025"] }],
+      expect: [
+        { label: "Non-GAAP underlying effective tax rate", display: "19.7%", qualifiers: ["non-GAAP", "underlying"], priorOf: "19.9% in Q3 2025" },
+        { display: "19.9%", priorPeriod: true },
+      ],
+    },
+    {
+      units: ["Approx. 4% currency tailwind"],
+      expect: [{ label: "Currency impact", display: "4%", direction: "up", section: "results" }],
+    },
+    {
+      units: ["Approx. 4% headwind from acquisitions and divestitures"],
+      expect: [{ label: "Acquisitions/divestitures impact", display: "4%", direction: "down", section: "results" }],
+    },
+
+    // ---- Step 23: market moves and economic data (CNBC) ----
+    {
+      units: ["Australia’s S&P/ASX 200 was down 0.39%."],
+      expect: [{ label: "S&P/ASX 200", display: "0.39%", direction: "down", section: "market" }],
+    },
+    {
+      units: ["Hong Kong’s Hang Seng Index was 0.48% lower, while mainland China’s CSI 300 was down 0.19%."],
+      expect: [
+        { label: "Hang Seng", display: "0.48%", direction: "down" },
+        { label: "CSI 300", display: "0.19%", direction: "down" },
+      ],
+    },
+    {
+      units: ["CoreWeave advanced 8%, while Nebius Group gained 10%."],
+      expect: [
+        { label: "CoreWeave shares", display: "8%", direction: "up", section: "market" },
+        { label: "Nebius Group shares", display: "10%", direction: "up", section: "market" },
+      ],
+    },
+    {
+      units: ["The Kospi was 2.9% higher, with heavyweights Samsung Electronics and SK Hynix climbing 4.47% and 5.83% respectively."],
+      expect: [
+        { label: "Kospi", display: "2.9%", direction: "up" },
+        { label: "Samsung Electronics shares", display: "4.47%", direction: "up" },
+        { label: "SK Hynix shares", display: "5.83%", direction: "up" },
+      ],
+    },
+    {
+      units: ["Dow Jones Industrial Average futures traded up 139 points, or 0.3%."],
+      expect: [{ label: "Dow futures", display: "0.3%", direction: "up" }],
+    },
+    {
+      units: ["The AI giant’s shares are expected to be priced above the current range between $70 and $78, multiple sources told CNBC’s David Faber on Tuesday."],
+      expect: [{ label: "IPO price", display: "$70–$78", section: "market" }],
+    },
+    {
+      units: ["Shipments of semiconductor equipment that have been propping up Tokyo’s exports jumped 49.7% by value."],
+      expect: [{ label: "Japan semiconductor equipment exports", display: "49.7%", direction: "up", section: "economy" }],
+    },
+    {
+      units: [{ text: "In terms of destinations, shipments to China rose 13.3%, while they climbed 23.9% to the U.S.", heading: null }],
+      expect: [{ label: "Exports to China", display: "13.3%", direction: "up", section: "economy" }, { display: "23.9%" }],
+    },
+    {
+      // A company's own release: "Gaming grew 5%" is a segment, not shares.
+      units: ["Gaming grew 5% in Q3 2026."],
+      context: { page: { title: "Lilypad Holdings Reports Third Quarter 2026 Results", meta: { company: "Lilypad Holdings, Inc." } } },
+      expect: [{ label: "Gaming", display: "5%", direction: "up", section: "results" }],
+    },
+
     // ---- Step 19b: UK column headers, split fiscal years, change columns ----
     {
       units: [{ row: ["Sales", "£33,776m", "£33,051m", "2.0%", "1.6%"], headers: [null, "H1 26/27", "H1 25/26", "Change at actual rates", "Change at constant rates"] }],

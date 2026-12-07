@@ -54,9 +54,9 @@ const totalWords = blocks.reduce((s, b) => s + b.text.split(/\s+/).length, 0);
 const { chosen } = FrogbotScore.rankUnits(units, { totalWords });
 const byEl = new Map();
 for (const u of chosen) { if (!byEl.has(u.element)) byEl.set(u.element, { element: u.element, units: [] }); byEl.get(u.element).units.push(u); }
-const facts = FrogbotFacts.buildFacts([...byEl.values()], blocks);
+const facts = FrogbotFacts.buildFacts([...byEl.values(), ...FrogbotScore.listedUnits(units, chosen, blocks).map(u => ({ units: [u], listed: true }))], blocks, { page: FrogbotExtract.pageInfo() });
 return facts.map(f => ({ id: f.id, label: f.label, topic: f.topic, role: f.role, display: f.display, raw: f.raw, sources: f.sources,
-  showOnCard: f.showOnCard, linkedTo: f.linkedTo || null, change: f.change ? f.change.display : null, direction: f.direction,
+  showOnCard: f.showOnCard, listed: !!f.listed, promoted: !!f.promoted, linkedTo: f.linkedTo || null, change: f.change ? f.change.display : null, direction: f.direction,
   sentiment: f.sentiment, periodInferred: f.periodInferred, labelConfidence: f.labelConfidence, periodConfidence: f.periodConfidence,
   qualifiers: f.qualifiers, priorPeriod: f.priorPeriod, prior: f.prior, period: f.period ? f.period.text : null, score: f.score }));
 """
@@ -119,11 +119,12 @@ def _recency(f):
 
 def expected_rows(facts):
     """The card's rows as [(fact id, shown before "Show all")], following card.js's rules."""
+    facts = [f for f in facts if not f["listed"]]  # the card leaves listed facts out (step 23)
     pos = {f["id"]: i for i, f in enumerate(facts)}
     first = {}
     for i, f in enumerate(facts):
         first.setdefault(f["label"], i)
-    shown = [f for f in facts if f["showOnCard"]]
+    shown = [f for f in facts if f["showOnCard"] and not f["listed"]]
     period = lambda f: (f["period"] or "").lower()
     groups, tucked = {}, {}
     for f in shown:
@@ -147,7 +148,7 @@ def expected_rows(facts):
 def check_rows(name, s, facts):
     """Row-level checks shared by every page: which rows, their order, and their cells."""
     by_id = {f["id"]: f for f in facts}
-    shown = [f for f in facts if f["showOnCard"]]
+    shown = [f for f in facts if f["showOnCard"] and not f["listed"]]
     row_ids = [r["id"] for r in s["rows"]]
     report(f"{name}: one row per showOnCard fact", sorted(row_ids) == sorted(f["id"] for f in shown), f"{len(row_ids)} rows, {len(shown)} showOnCard")
     linked_rows = [i for i in row_ids if by_id.get(i, {}).get("linkedTo")]
@@ -178,7 +179,7 @@ def check_rows(name, s, facts):
         if f["periodInferred"] != r["inferred"]:
             bad.append((f["label"], "inferred", r["inferred"]))
     report(f"{name}: Figure, Change (arrow + linked change) and Period cells match the facts", not bad, str(bad[:4]))
-    also = [f for f in facts if not f["showOnCard"] and not f["linkedTo"] and not f["priorPeriod"]]
+    also = [f for f in facts if not f["listed"] and not f["showOnCard"] and not f["linkedTo"] and not f["priorPeriod"]]
     if also:
         report(f"{name}: 'Also caught (N)' lists the other facts", s["also"] == f"Also caught ({len(also)})" and len(s["alsoItems"]) == len(also),
                f"{s['also']} / {len(s['alsoItems'])} items")

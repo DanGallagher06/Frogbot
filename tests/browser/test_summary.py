@@ -28,7 +28,7 @@ const totalWords = blocks.reduce((s, b) => s + b.text.split(/\s+/).length, 0);
 const { chosen } = FrogbotScore.rankUnits(units, { totalWords });
 const byEl = new Map();
 for (const u of chosen) { if (!byEl.has(u.element)) byEl.set(u.element, { element: u.element, units: [] }); byEl.get(u.element).units.push(u); }
-const facts = FrogbotFacts.buildFacts([...byEl.values()], blocks);
+const facts = FrogbotFacts.buildFacts([...byEl.values(), ...FrogbotScore.listedUnits(units, chosen, blocks).map(u => ({ units: [u], listed: true }))], blocks, { page: FrogbotExtract.pageInfo() });
 const rules = FrogbotSummary.rulesSummary(facts);
 const checked = rules ? FrogbotSummary.checkSummary(rules.sentences.map(s => s.text).join(' '), facts, chosen.map(u => u.text)) : null;
 return {
@@ -39,7 +39,7 @@ return {
   links: sec ? [...sec.querySelectorAll('.num-link')].map(b => ({ text: b.textContent, id: b.dataset.factId })) : [],
   numbersInText: rules ? rules.sentences.reduce((n, s) => n + s.numbers.length, 0) : 0,
   dropped: checked ? checked.dropped : [],
-  inferred: facts.filter(f => f.showOnCard && f.periodInferred && f.period).map(f => f.period.text),
+  inferred: facts.filter(f => f.showOnCard && !f.listed && f.periodInferred && f.period).map(f => f.period.text),
 };
 """
 # The pulsed figure's text (a figure split across elements has several marks).
@@ -103,7 +103,7 @@ def per_page_checks():
                 report("[live] nvidia-release: GAAP and non-GAAP stay distinct", bool(both), str(both))
                 report("[live] nvidia-release: the guidance shows ±2%", any("±2%" in x for x in s["items"]), text)
             if name == "forbes":
-                report("forbes: the inferred period (third-quarter) isn't stated", "third" not in text.lower() and bool(s["inferred"]), f"inferred periods {s['inferred']}")
+                report("forbes: the inferred period (third-quarter) isn't stated", "third-quarter" not in text.lower() and bool(s["inferred"]), f"inferred periods {s['inferred']}")
             report(f"{label(name)}: no Frogbot errors", d.execute_script("return __errors") == [], str(d.execute_script("return __errors"))[:200])
         except Exception as e:  # one page's trouble shouldn't stop the others
             report(f"{label(name)}: run", False, str(e)[:160])

@@ -519,7 +519,9 @@
     icon.innerHTML = FACE_SVG;
     head.appendChild(icon);
     const titles = el("div", "titles");
-    titles.appendChild(el("h2", "title", `Frogbot caught ${facts.length} figure${facts.length === 1 ? "" : "s"}`));
+    // The figures the frog itself caught (listed ones are counted by the coverage line).
+    const caught = facts.filter((f) => !f.listed).length;
+    titles.appendChild(el("h2", "title", `Frogbot caught ${caught} figure${caught === 1 ? "" : "s"}`));
     const who = companyText(options.page);
     if (who) titles.appendChild(el("p", "company", who));
     head.appendChild(titles);
@@ -613,10 +615,11 @@
     });
     const excel = el("button", "action primary xlsx", "Download Excel");
     excel.type = "button";
-    excel.addEventListener("click", () => downloadXlsx(rows, also, root, options.page, facts));
+    const exported = window.FrogbotFacts.exportRows(facts);
+    excel.addEventListener("click", () => downloadXlsx(exported.rows, exported.also, root, options.page, facts));
     const download = el("button", "action secondary csv", "Download CSV");
     download.type = "button";
-    download.addEventListener("click", () => downloadCsv(rows, also, root, options.page));
+    download.addEventListener("click", () => downloadCsv(exported.rows, exported.also, root, options.page));
     actions.appendChild(excel);
     actions.appendChild(copy);
     if (hasSummary) {
@@ -1255,8 +1258,8 @@
       collapse: () => window.FrogbotCard.collapse(),
       close: () => options.onClose && options.onClose(),
       actions: {
-        excel: () => downloadXlsx(rows, also, panel.root, options.page, facts),
-        csv: () => downloadCsv(rows, also, panel.root, options.page),
+        excel: () => downloadXlsx(current.exportRows.rows, current.exportRows.also, panel.root, options.page, facts),
+        csv: () => downloadCsv(current.exportRows.rows, current.exportRows.also, panel.root, options.page),
         copyTable: () => copyText(tableText(rows, options.page), panel.root),
         copySummary: () => copyText(summaryText(currentSummary || options.summary), panel.root),
         copyNotes: () => copyRich(notesText(), notesHtml(), panel.root),
@@ -1296,6 +1299,8 @@
         shadow.appendChild(panelStyle);
       }
       current = { facts, options, ...window.FrogbotFacts.cardRows(facts) };
+      // The exports list every figure, the listed ones included (after the card's own rows).
+      current.exportRows = window.FrogbotFacts.exportRows(facts);
       const s = store();
       prefs = s ? Promise.resolve(s.get({ [VIEW_KEY]: false, [WIDTH_KEY]: null })).catch(() => ({})) : Promise.resolve({});
       card = build(facts, options);

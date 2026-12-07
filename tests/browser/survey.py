@@ -57,7 +57,7 @@ const byEl = new Map();
 for (const u of chosen) { if (!byEl.has(u.element)) byEl.set(u.element, { element: u.element, highlight: u.highlight, units: [] }); byEl.get(u.element).units.push(u); }
 const t2 = performance.now();
 const info = FrogbotExtract.pageInfo();
-const facts = FrogbotFacts.buildFacts([...byEl.values()], blocks, { page: info });
+const facts = FrogbotFacts.buildFacts([...byEl.values(), ...FrogbotScore.listedUnits(units, chosen, blocks).map(u => ({ units: [u], listed: true }))], blocks, { page: info });
 const t3 = performance.now();
 const identity = FrogbotFacts.pageIdentity({ ...info, texts: blocks.map(b => b.text) });
 const { rows, also } = FrogbotFacts.cardRows(facts);

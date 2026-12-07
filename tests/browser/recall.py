@@ -14,7 +14,11 @@ line counts). It writes test-pages/local/corpus/recall.xlsx with Frogbot's own x
   the numbers marked "should be caught" (formulas, so they update as the answers go in), and the
   list of numbers marked "should be caught" that Frogbot didn't show.
 
-    uv run --with selenium --with openpyxl python tests/browser/recall.py [--check]
+    uv run --with selenium --with openpyxl python tests/browser/recall.py [--answers FILE] [--check]
+
+Answers already given are kept: the "Should be caught?" column is carried over from the existing
+recall.xlsx (or from --answers FILE), matching rows by page, number and sentence, and the rows
+that no longer exist are listed.
 
 --check also fills a copy with sample answers and opens it in Microsoft Excel (when installed)
 to confirm the formulas calculate: the recall figures and the missed list.
@@ -55,7 +59,8 @@ const totalWords = blocks.reduce((s, b) => s + b.text.split(/\s+/).length, 0);
 const { chosen } = FrogbotScore.rankUnits(units, { totalWords });
 const byEl = new Map();
 for (const u of chosen) { if (!byEl.has(u.element)) byEl.set(u.element, { element: u.element, units: [] }); byEl.get(u.element).units.push(u); }
-const facts = FrogbotFacts.buildFacts([...byEl.values()], blocks, { page: FrogbotExtract.pageInfo() });
+const listed = FrogbotScore.listedUnits(units, chosen, blocks).map(u => ({ units: [u], listed: true }));
+const facts = FrogbotFacts.buildFacts([...byEl.values(), ...listed], blocks, { page: FrogbotExtract.pageInfo() });
 const cover = FrogbotFacts.coverage(units, facts);
 const byId = new Map(facts.map(f => [f.id, f]));
 // Shown: in the card's rows or the expanded view's sections, or folded into one there (a
@@ -103,10 +108,21 @@ def collect():
     return rows
 
 
-def spec(rows):
+def previous_answers(path):
+    """{(page, number, sentence): answer} from an earlier workbook's Numbers sheet."""
+    if not path or not path.exists():
+        return {}
+    import openpyxl
+
+    ws = openpyxl.load_workbook(path)["Numbers"]
+    return {(r[0], r[1], r[2]): r[5] for r in ws.iter_rows(min_row=2, values_only=True) if r[5] in ("Y", "N")}
+
+
+def spec(rows, answers=None):
+    answers = answers or {}
     yn = ["Y", "N"]
     last = len(rows) + 1
-    data = [[*row, None, {"formula": f'IF(AND(E{i + 2}="N",F{i + 2}="Y"),"Missed","")'}, {"formula": f'IF(G{i + 2}="Missed",ROW(),"")'}]
+    data = [[*row, answers.get((row[0], row[1], row[2])), {"formula": f'IF(AND(E{i + 2}="N",F{i + 2}="Y"),"Missed","")'}, {"formula": f'IF(G{i + 2}="Missed",ROW(),"")'}]
             for i, row in enumerate(rows)]
     numbers = {
         "sheet": "Numbers",
@@ -228,9 +244,23 @@ def check(path):
 
 
 def main():
+    source = pathlib.Path(sys.argv[sys.argv.index("--answers") + 1]) if "--answers" in sys.argv else OUT
+    answers = previous_answers(source)
     rows = collect()
-    write(spec(rows), OUT)
+    write(spec(rows, answers), OUT)
     print(f"wrote {OUT} ({len(rows)} numbers)")
+    if answers:
+        now = {(r[0], r[1], r[2]): r[4] for r in rows}
+        kept = [k for k in answers if k in now]
+        lost = [k for k in answers if k not in now]
+        yes = [k for k in kept if answers[k] == "Y"]
+        shown = [k for k in yes if now[k] == "Y"]
+        print(f"answers kept: {len(kept)} of {len(answers)} (from {source.name}); marked Y: {len(yes)}, now shown: {len(shown)}")
+        for k in yes:
+            if now[k] != "Y":
+                print(f"  still not shown: {k[0]} | {k[1]} | {k[2][:150]}")
+        for k in lost:
+            print(f"  no longer listed (row gone): {k[0]} | {k[1]} | {k[2][:150]}")
     if "--check" in sys.argv:
         sys.exit(0 if check(OUT) else 1)
 

@@ -345,7 +345,7 @@ def file_page_exports():
             report("test-page: first CSV row has v1 fields (company, ticker, plain value, unit, period end, change, published date)",
                    all(first[k] == v for k, v in want.items()), json.dumps({k: first[k] for k in want}))
             gross = next((r for r in records if r["metric"] == "Gross profit" and r["prior_value"]), None)
-            guidance = [r for r in records if r["role"] == "guidance"]
+            guidance = [r for r in records if r["role"] == "guidance" and "–" in r["figure"]]
             report("test-page: a range has no value, only low and high",
                    bool(guidance) and all(r["value"] == "" and r["low"] and r["high"] for r in guidance), json.dumps([{k: r[k] for k in ("figure", "value", "low", "high")} for r in guidance]))
             report("test-page: prior value and period are split", bool(gross) and gross["prior_value"] == "176200000" and gross["prior_period"] == "Q3 2025", json.dumps(gross and {k: gross[k] for k in ("prior_value", "prior_period")}))
@@ -473,10 +473,11 @@ def live_release_checks():
         if got:
             _, records = got
             main_rows = records[: len(s["rows"])]
-            also_rows = records[len(s["rows"]):]
+            rest = records[len(s["rows"]):]
             same = [r["figure"] for r in main_rows] == [r["cells"][1] for r in s["rows"]]
-            report("[live] nvidia-release: CSV parses back to the card's rows (main + Show all, then Also caught)",
-                   same and len(also_rows) == len(s["alsoItems"]) and list(records[0].keys()) == CSV_COLUMNS, f"{len(main_rows)} main, {len(also_rows)} also")
+            # Since step 23 the listed figures follow the card's rows, then "Also caught".
+            report("[live] nvidia-release: CSV parses back to the card's rows first (main + Show all), then the listed figures and Also caught",
+                   same and len(rest) >= len(s["alsoItems"]) and list(records[0].keys()) == CSV_COLUMNS, f"{len(main_rows)} main, {len(rest)} after them")
             first = main_rows[0]
             report("[live] nvidia-release: CSV values are plain numbers, source text trimmed, URL and time filled",
                    first["value"].replace(".", "").isdigit() and len(first["source_text"]) <= 200 and first["page_url"].startswith("https://") and first["captured_at"].endswith("Z"),

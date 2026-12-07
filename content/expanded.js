@@ -435,11 +435,13 @@
   }
 
   const lowConfidence = (f) => f.labelConfidence === "low" || f.confidence === "low";
-  const hasChange = (f) => Boolean(f.direction || f.change || f.role === "change");
+  // A change with a direction: what the arrow pill shows.
+  const hasChange = (f) => Boolean(f.direction);
   const isGaap = (f) => (f.qualifiers || []).includes("GAAP") || /^GAAP\b/.test(f.label);
   const isNonGaap = (f) => (f.qualifiers || []).includes("non-GAAP") || /^Non-GAAP\b/i.test(f.label);
   // A change's size in percent, for "Biggest change" (other kinds of change sort last).
   function changeSize(f) {
+    if (!f.direction) return -1; // as the pill: a change needs a direction
     const c = f.change || (f.role === "change" ? f : null);
     if (!c || typeof c.value !== "number") return -1;
     if (c.type === "percent" || c.type === "percentagePoints") return Math.abs(c.value);
@@ -576,7 +578,8 @@
       p.title = pageTitle;
     }
     const published = formatDate(page.publishedDate);
-    const count = `${facts.length} figure${facts.length === 1 ? "" : "s"} caught`;
+    const caught = facts.filter((f) => !f.listed).length;
+    const count = `${caught} figure${caught === 1 ? "" : "s"} caught`;
     titles.appendChild(el("p", "pmeta", published ? `Published ${published} · ${count}` : count));
     const coverage = options.coverage || null;
     if (coverage) titles.appendChild(el("p", "pcoverage", Facts.coverageLine(coverage)));
@@ -871,6 +874,17 @@
           r._list = subgroups.get(type);
         }
       }
+      // Reported results: growth drivers ("4% currency tailwind") in a group of their own, after
+      // the figures themselves.
+      if (g.key === "results" && g.facts.some((f) => f.topic === "drivers")) {
+        const figures = el("div", "subgroup");
+        figures.dataset.type = "figures";
+        const drivers = el("div", "subgroup");
+        drivers.dataset.type = "drivers";
+        drivers.appendChild(el("h4", "subhead", "Growth drivers"));
+        for (const [f, r] of rowsByFact) r._list = f.topic === "drivers" ? drivers : figures;
+        list.append(figures, drivers);
+      }
       if (subgroups.size) {
         for (const type of Object.keys(OTHER_TYPES)) {
           const box = subgroups.get(type);
@@ -885,7 +899,7 @@
         sec.classList.toggle("collapsed", !open);
         toggle.setAttribute("aria-expanded", String(open));
       };
-      setOpen(g.key !== "also" && g.key !== "other"); // "Also caught" and other numbers start collapsed
+      setOpen(!["also", "other", "quotes"].includes(g.key)); // "Also caught", quotes and other numbers start collapsed
       toggle.addEventListener("click", () => setOpen(sec.classList.contains("collapsed")));
       const h = el("h3", "sec-head");
       h.style.margin = "0";
@@ -927,7 +941,7 @@
           (row._list || s.list).appendChild(row); // in sort order
           if (ok) n++;
         }
-        for (const box of s.subgroups.values()) box.hidden = ![...box.querySelectorAll(".row")].some((r) => !r.hidden);
+        for (const box of s.list.querySelectorAll(":scope > .subgroup")) box.hidden = ![...box.querySelectorAll(".row")].some((r) => !r.hidden);
         s.countEl.textContent = String(n);
         const extra = s.g.key === "other";
         s.sec.hidden = n === 0 || (extra && !state.showAll);

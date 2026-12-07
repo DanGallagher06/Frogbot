@@ -73,13 +73,14 @@ def test_page_checks():
                abs(final["view"]["w"] - final["rect"]["right"] - 16) < 1.5 and abs(final["view"]["h"] - final["rect"]["bottom"] - 16) < 1.5 and abs(final["rect"]["width"] - 360) < 1,
                json.dumps(final["rect"]))
         report("test-page: role=dialog with an aria-label", final["role"] == "dialog" and bool(final["aria"]), f"{final['role']} / {final['aria']}")
-        report("test-page: title counts the figures", final["title"] == f"Frogbot caught {len(facts)} figures", final["title"])
+        report("test-page: title counts the figures the frog caught (not the listed ones)", final["title"] == f"Frogbot caught {sum(1 for f in facts if not f['listed'])} figures", final["title"])
         check_rows("test-page", final, facts)
         rows = final["rows"]
         report("test-page: Revenue ▲ 14.2% first", rows and rows[0]["cells"][:3] == ["Revenue", "$482.6M", "▲ 14.2%"], str(rows[0]["cells"] if rows else None))
         visible = [r["cells"][0] for r in rows if r["shown"]]
-        report("test-page: main table is Revenue, Gross profit, Operating income, Net income and both guidance rows",
-               visible == ["Revenue", "Gross profit", "Operating income", "Net income", "Guidance · Revenue", "Guidance · Diluted EPS"] and len(rows) == 7, str(visible))
+        # (Direct-to-consumer revenue: segment growth in the release's opening highlights, step 23.)
+        report("test-page: main table is Revenue, Gross profit, Operating income, Net income, both guidance rows and the highlighted segment",
+               visible == ["Revenue", "Gross profit", "Operating income", "Net income", "Guidance · Revenue", "Guidance · Diluted EPS", "Direct-to-consumer revenue"] and len(rows) == 8, str(visible))
         report("test-page: no Q3 2025 rows", not any(r["cells"][3] == "Q3 2025" for r in rows))
         gp = [r for r in rows if r["cells"][0] == "Gross profit"]
         report("test-page: Gross profit's Change cell tooltip shows the prior value", bool(gp) and gp[0]["changeTitle"] == "vs $176.2M in Q3 2025", gp[0]["changeTitle"] if gp else "")
@@ -242,7 +243,7 @@ def page_specific(d, name, s, facts, also):
         report("forbes: inferred periods lighter and italic with a tooltip",
                bool(inferred) and all(r["periodStyle"] == "italic" and r["periodTitle"] == "Period inferred from the page" for r in inferred)
                and all(contrast(r["periodColour"], s["style"]["bg"]) < contrast(s["style"]["fg"], s["style"]["bg"]) for r in inferred), f"{len(inferred)} inferred rows")
-        snippets = [f for f in facts if f["labelConfidence"] == "low"]
+        snippets = [f for f in facts if f["labelConfidence"] == "low" and not f["listed"]]  # the card's own
         report("forbes: snippet facts are under 'Also caught', in quotes",
                bool(snippets) and all(any(f"“{f['label']}”" in item for item in s["alsoItems"]) for f in snippets), str(s["alsoItems"]))
     if name == "bbc":

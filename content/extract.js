@@ -466,6 +466,8 @@
   // A table's column-header row: the last <thead> row, else the first row of <th> cells,
   // else an early row whose cells are mostly periods ("Q3 2026", "FY25").
   // A cell's first column index, with colspans counted.
+  // A table column of operational counts.
+  const OPERATIONAL_COLUMN = /\b(?:production|produced|deliveries|delivered|units|shipments|subscribers|customers|members|employees|headcount|stores|vehicles|orders|bookings|users|accounts)\b/i;
   // A table column of percentages, whatever the table's units note says.
   const PERCENT_COLUMN = /%|\bper\s?cent\b|\bpct\b|\bconstant currenc|\bconst\.?\s*curr/i;
   // Is v the growth (in %) from the second to the first of two neighbouring amounts before it?
@@ -510,7 +512,17 @@
       const changes = texts.filter((t, i) => !found[i].length && CHANGE_HEADING.test(t)).length;
       return periods + changes >= Math.ceil(texts.length / 2);
     });
-    return periodRow || null;
+    if (periodRow) return periodRow;
+    // A first row of short labels and no figures, right above rows of figures: "| Production |
+    // Deliveries | Subject to operating lease accounting" (Tesla), written in plain cells.
+    const rows = [...table.rows];
+    const figures = (r) => score.detectNumbers([...r.cells].map(cellText).filter(Boolean).join(" | "), { inTable: true }).some((n) => !n.junk && !NOT_FIGURES.has(n.type));
+    const first = rows[0];
+    if (first && rows[1] && !figures(first) && figures(rows[1])) {
+      const texts = [...first.cells].map(cellText).filter(Boolean);
+      if (texts.length >= 2 && texts.every((t) => t.split(/\s+/).length <= 8 && /[a-z]{3}/i.test(t))) return first;
+    }
+    return null;
   }
 
   // A table's units from a note: "(In millions, except per share amounts)", "($ in millions)",
@@ -718,7 +730,10 @@
       const scale = scaleIn(title) || scaleIn(headingText) || scaleIn(before.line) || null;
       const currency = scale ? currencyIn(title) || currencyIn(headingText) || currencyIn(before.line) : null;
       const reconciliation = RECONCILIATION_HEADING.test(headingText) || RECONCILIATION_TITLE.test(`${title} ${before.line}`);
-      headerRows.set(table, { row, texts, title, scale, currency, reconciliation });
+      // A quote board: rows of tickers or funds with their price and change (Yahoo's lists).
+      const quoteBoard = !reconciliation && (texts.some((t) => /^\s*(?:symbol|ticker)\s*$/i.test(t || "")) ||
+        (texts.some((t) => /\b(?:price|last)\b/i.test(t || "")) && texts.some((t) => /\b(?:change|chg)\b/i.test(t || ""))));
+      headerRows.set(table, { row, texts, title, scale, currency, reconciliation, quoteBoard });
     }
     const header = headerRows.get(table);
     if (tr === header.row || tr.parentElement.tagName === "THEAD") return null;
@@ -777,6 +792,18 @@
         return { ...n, type: "money", currency: header.currency };
       });
     }
+    // Counts in a column headed like an operational figure ("Production", "Deliveries"): those
+    // figures, with the column as their label.
+    if (header.texts.length) {
+      const labelEnd = spans.length ? spans[0][1] : 0;
+      numbers = numbers.map((n) => {
+        if (n.type !== "count" || n.junk || n.start < labelEnd || n.operational) return n;
+        const span = spans.find(([start, end]) => n.start >= start && n.start < end);
+        const head = span ? header.texts[columnOf(tr, span[2])] || "" : "";
+        const m = head.match(OPERATIONAL_COLUMN);
+        return m ? { ...n, operational: head.trim().replace(/^./, (c) => c.toUpperCase()) } : n;
+      });
+    }
     const figureCells = [];
     for (const n of numbers) {
       if (n.junk || NOT_FIGURES.has(n.type)) continue;
@@ -806,6 +833,7 @@
       tableTitle: header.title,
       tableScale: header.scale, // "thousand" | "million" | "billion" | null
       tableReconciliation: header.reconciliation, // a GAAP to non-GAAP (or similar) reconciliation
+      tableQuotes: header.quoteBoard, // a quote board: tickers with their price and change
       numbers,
       headers,
       element: target,

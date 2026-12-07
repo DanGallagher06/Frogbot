@@ -301,7 +301,7 @@ def demo_checks(ext, scheme):
             summary: sr.querySelectorAll('.summary li, .summary p').length, buttons: [...sr.querySelectorAll('.actions button')].map(b => b.textContent) }}""")
         state = d.execute_script(STATE)
         report("demo: 'Release the frog' runs the full flow: frog, highlights, card, summary",
-               carded and state["frog"] and state["marks"] >= 10 and s["rows"] == 7 and s["summary"] > 0 and s["company"] == "Lilypad Holdings, Inc. (LILY)",
+               carded and state["frog"] and state["marks"] >= 10 and s["rows"] == 8 and s["summary"] > 0 and s["company"] == "Lilypad Holdings, Inc. (LILY)",
                json.dumps({**state, **s}))
         d.execute_script(f"{CARD}.querySelector('.csv').click()")
         end = time.time() + 10
@@ -311,7 +311,7 @@ def demo_checks(ext, scheme):
             time.sleep(0.2)
         time.sleep(0.3)
         rows = list(csv.DictReader(io.StringIO(files[0].read_text(encoding="utf-8-sig")))) if files else []
-        report("demo: Download CSV works there", len(rows) == 7 and rows[0]["company"] == "Lilypad Holdings, Inc." and rows[0]["page_url"].startswith("chrome-extension://"),
+        report("demo: Download CSV works there", len(rows) > 8 and rows[0]["company"] == "Lilypad Holdings, Inc." and rows[0]["page_url"].startswith("chrome-extension://"),
                str([f.name for f in files]))
         d.execute_script(f"{CARD}.querySelector('.xlsx').click()")
         end = time.time() + 10

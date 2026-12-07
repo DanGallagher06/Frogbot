@@ -183,8 +183,8 @@ so it's tested on its own against hand-written cases:
 | Suite | File | Cases |
 | --- | --- | --- |
 | Number detection and sentence splitting | `tests/detect-cases.js` | 228 |
-| Scoring and target picking | `tests/score-cases.js` | 101 |
-| Fact records (labels, periods, direction, company, dates, expanded-view sections) | `tests/facts-cases.js` | 266 |
+| Scoring and target picking | `tests/score-cases.js` | 103 |
+| Fact records (labels, periods, direction, company, dates, expanded-view sections) | `tests/facts-cases.js` | 290 |
 | Summary and number checker | `tests/summary-cases.js` | 63 |
 | Held-out set | `tests/holdout-cases.js` | none yet |
 
@@ -251,6 +251,15 @@ Held-out accuracy: to be measured.
   MarketWatch) are already skipped.
 
 ## Roadmap
+
+- **Step 23: recall fixes.** Facts from every unit scoring at least `WEIGHTS.listingScore` (3), not
+  only the frog's targets: listed in the expanded view and the exports, never on the card or in
+  the summary (the targets and hops are unchanged). Segment and product figures ("Azure revenue",
+  "XBOX content and services revenue", "revenue in Devices and Consumer"), with segment growth from
+  a release's opening highlights able to reach the card; comparable / currency neutral /
+  underlying and "(non-GAAP)" qualifiers; effective tax rate; growth drivers (currency and
+  acquisitions tailwinds and headwinds); table header rows in plain cells (Tesla's delivery table);
+  more indexes and per-company share moves; IPO price ranges; an Economy section.
 
 - **Step 22 part 2: a faster daily tool.** "Frog speed" in the popup (Full show, or Quick hop:
   the same hops and flicks about 6x faster, results straight away); the coverage line ("Found 52
@@ -740,10 +749,13 @@ next time.
 - **Key figures**: up to 6 tiles for the card's headline rows: the metric, the figure, a change
   pill (green when good for that metric, red when bad, grey when neutral or unknown), the period
   and the prior value ("vs $422.6M in Q3 2025"). A tile jumps to its figure.
-- **All figures**, in sections with counts: Reported results, Guidance and outlook, Markets and
-  valuation (index and share moves, share prices, market cap, valuations, IPO prices, yields:
-  never reported results), Operations, Estimates and comparisons, and Also caught (collapsed to
-  start). Empty sections are hidden. Each row shows the metric with its qualifiers as small tags (GAAP, non-GAAP,
+- **All figures**, in sections with counts: Reported results (with a "Growth drivers" group for
+  currency and acquisition tailwinds and headwinds), Guidance and outlook, Markets and valuation
+  (index and share moves, share prices, market cap, valuations, IPO prices, yields: never reported
+  results), Quotes (quote-board tables: rows of tickers or funds with their price and change,
+  collapsed, never on the card), Economy (exports, shipments, GDP, inflation and the like, labelled with the country:
+  "Japan semiconductor equipment exports"), Operations, Estimates and comparisons, and Also caught
+  (collapsed to start). Empty sections are hidden. Each row shows the metric with its qualifiers as small tags (GAAP, non-GAAP,
   diluted, a segment), the figure, the change pill, the period in short form ("Q2 FY27", "H1
   26/27", "Thu AM"; the full text is the tooltip) and the prior value under it, and never takes
   more than two lines. The period column fits the page's longest short period; a period is never
@@ -769,11 +781,19 @@ next time.
   the results (the card, or the expanded view if that's how it was left) as soon as the last figure
   is caught. On the test page: about 2.6 seconds against 17 for the full show. Reduced motion keeps
   its own instant movement either way. Stored as `speed` in `chrome.storage.local`.
+- **Listed figures** (step 23): the frog hops to its picked targets as before, but facts are also
+  built from every other unit that scores at least `WEIGHTS.listingScore` (3, below MIN_SCORE).
+  Those figures are listed in the expanded view's sections and in the Excel and CSV exports, never
+  on the card or in the summary; "Show on page" highlights them there and then. A figure the frog
+  caught keeps the frog's copy (its card place and its link to its level). On a company's own
+  release, a segment's growth in the opening highlights (the bullet list before the first table)
+  can reach the card. A figure named only by a table's column ("Subject to operating lease
+  accounting") is listed, not a card headline.
 - **Coverage**: "Found 52 numbers · showing the 7 that matter" under the card's buttons, in the
   expanded view's header and in the Excel Overview's title block. "Found" counts every non-junk
   number in the extracted content: money, percentages, basis and percentage points, per-share
-  amounts, multiples and labelled counts (never periods, dates or years); "showing" is the card's
-  rows. `FrogbotFacts.coverage(units, facts)` works it out.
+  amounts, multiples and labelled counts (never periods, dates or years); "showing" is every
+  figure in the expanded view's sections. `FrogbotFacts.coverage(units, facts)` works it out.
 - **Show all numbers** (a chip in the expanded view) adds a last section, "Other numbers on this
   page", collapsed, grouped by type: every counted number that no fact has (by position, or the
   same figure caught elsewhere), named by the words before it. Each row opens to its sentence and

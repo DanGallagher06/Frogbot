@@ -98,6 +98,62 @@ def percent_columns():
            json.dumps(iaas))
 
 
+DELIVERIES = r"""
+const blocks = FrogbotExtract.getBlocks(FrogbotExtract.findMainContainer());
+const units = FrogbotExtract.buildUnits(blocks, FrogbotScore);
+const facts = FrogbotFacts.buildFacts(units.map(u => ({ units: [u] })), blocks, { page: FrogbotExtract.pageInfo() });
+return facts.filter(f => /Production|Deliveries|lease accounting/i.test(f.label)).map(f => ({ label: f.label, display: f.display, role: f.role,
+  direction: f.direction, topic: f.topic, linked: !!f.linkedTo }));
+"""
+
+
+def column_labels():
+    """Step 23: a table whose header row is in plain cells (Tesla's delivery table)."""
+    if not available("tables-page"):
+        return
+    d = make_driver()
+    try:
+        open_page(d, "tables-page")
+        d.execute_script(LIB)
+        facts = d.execute_script(DELIVERIES)
+    finally:
+        d.quit()
+    got = {(f["label"], f["display"]) for f in facts}
+    report("tables page: counts under 'Production' and 'Deliveries' are those figures, by row (Total unqualified)",
+           {("Lily pumps production", "57,387"), ("Lily pumps deliveries", "58,237"), ("Production", "64,391"), ("Deliveries", "66,532")} <= got, json.dumps(facts))
+    lease = [f for f in facts if "lease accounting" in f["label"]]
+    report("tables page: the lease-accounting share is its own figure, not a change of deliveries (no arrow, not linked)",
+           {(f["label"], f["display"]) for f in lease} == {("Lily pumps subject to operating lease accounting", "2%"), ("Subject to operating lease accounting", "3%")}
+           and all(f["role"] == "level" and not f["direction"] and not f["linked"] for f in lease), json.dumps(lease))
+
+
+QUOTES = r"""
+const blocks = FrogbotExtract.getBlocks(FrogbotExtract.findMainContainer());
+const units = FrogbotExtract.buildUnits(blocks, FrogbotScore);
+const facts = FrogbotFacts.buildFacts(units.map(u => ({ units: [u] })), blocks, { page: FrogbotExtract.pageInfo() });
+const groups = FrogbotFacts.viewGroups(facts);
+return { quotes: facts.filter(f => f.quote).map(f => f.label + ' ' + f.display), card: FrogbotFacts.cardRows(facts).rows.map(r => r.fact.label),
+  sections: groups.map(g => g.key + ':' + g.facts.length) };
+"""
+
+
+def quote_board():
+    """Step 23: a quote board's rows go to "Quotes", never the card or Reported results."""
+    if not available("news-page"):
+        return
+    d = make_driver()
+    try:
+        open_page(d, "news-page")
+        d.execute_script(LIB)
+        r = d.execute_script(QUOTES)
+    finally:
+        d.quit()
+    report("news page: the quote board's rows are quotes, labelled by ticker", sorted(r["quotes"]) == sorted(["RDLN −7%", "MRSH +2.29%", "PNDW +0.55%"]), json.dumps(r))
+    keys = [s.split(":")[0] for s in r["sections"]]
+    report("news page: a 'Quotes' section after Markets and valuation, none of them on the card or in Reported results",
+           "quotes:3" in r["sections"] and keys.index("quotes") == keys.index("market") + 1 and not any(t in r["card"] for t in ("RDLN", "MRSH", "PNDW")), json.dumps(r))
+
+
 def tables_page_checks():
     if not available("tables-page"):
         return
@@ -216,6 +272,8 @@ def main():
             report(f"{label(name)}: every fact inherits the page's company", names == {(page["company"], page["ticker"])}, str(names))
     tables_page_checks()
     percent_columns()
+    column_labels()
+    quote_board()
     news_page_checks()
     finish()
 

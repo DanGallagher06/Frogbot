@@ -291,7 +291,7 @@ def contents_and_rows():
         r = d.execute_script(ROWS)
         head = d.execute_script(f"const sr = {CARD}; return [sr.querySelector('.ptitle').textContent, sr.querySelector('.ppage').textContent, sr.querySelector('.pmeta').textContent]")
         report("header: company and ticker, page title, published date and figures caught",
-               head == ["Lilypad Holdings, Inc. (LILY)", "Lilypad Holdings Reports Third Quarter 2026 Results", "Published 21 Oct 2026 · 15 figures caught"], str(head))
+               head == ["Lilypad Holdings, Inc. (LILY)", "Lilypad Holdings Reports Third Quarter 2026 Results", "Published 21 Oct 2026 · 17 figures caught"], str(head))
         report("the summary, with its rules tag and clickable numbers",
                d.execute_script(f"const s = {CARD}.querySelector('.panel .summary'); return !!s && s.querySelector('.kind').textContent.includes('built from page figures') && s.querySelectorAll('.num-link').length > 3"))
         tiles = r["tiles"]
@@ -311,8 +311,8 @@ def contents_and_rows():
         report("each tile jumps to its exact figure on the page", not bad, str(bad))
 
         secs = r["sections"]
-        report("sections in order with counts: Reported results, then Guidance and outlook",
-               [(s["title"], s["count"]) for s in secs] == [("Reported results", 4), ("Guidance and outlook", 3)], str([(s["title"], s["count"]) for s in secs]))
+        report("sections in order with counts: Reported results, Guidance and outlook, Also caught (listed figures included)",
+               [(s["title"], s["count"]) for s in secs] == [("Reported results", 19), ("Guidance and outlook", 4), ("Also caught", 2)], str([(s["title"], s["count"]) for s in secs]))
         report("each section's count matches its rows", all(s["count"] == len(s["rows"]) for s in secs))
         rows = r["rows"]
         two = [x["name"] for x in rows if x["cellLines"] > 1 or x["nameLines"] > 1 or x["subLines"] > 1]
@@ -375,8 +375,9 @@ def filters_search_sort():
         time.sleep(0.3)
         r = d.execute_script(ROWS)
         chips = [c[0] for c in r["chips"]]
-        report("filter chips: All, Has change, Hide low confidence, Show all numbers (no GAAP chips: the page has no GAAP / non-GAAP pair)",
-               chips == ["All", "Has change", "Hide low confidence", "Show all numbers"] and r["chips"][0][1] == "true", str(r["chips"]))
+        # (No "Show all numbers": every number on the test page is listed since step 23.)
+        report("filter chips: All, Has change, Hide low confidence (no GAAP chips: the page has no GAAP / non-GAAP pair)",
+               chips == ["All", "Has change", "Hide low confidence"] and r["chips"][0][1] == "true", str(r["chips"]))
         initial = [x["id"] for x in r["rows"]]
 
         d.execute_script(f"{CARD}.querySelector('[data-chip=change]').click()")
@@ -399,7 +400,8 @@ def filters_search_sort():
 
         r = search("gross")
         shown = [x for x in r["rows"] if not x["hidden"]]
-        report("search filters rows by metric", [x["name"] for x in shown] == ["Gross profit"] and [s["count"] for s in r["sections"] if not s["hidden"]] == [1], str([x["name"] for x in shown]))
+        report("search filters rows by metric", shown and all("gross" in x["name"].lower() for x in shown) and "Gross profit" in [x["name"] for x in shown]
+               and [s["count"] for s in r["sections"] if not s["hidden"]] == [len(shown)], str([x["name"] for x in shown]))
         r = search("61.3m")
         report("…by figure", [x["fig"].strip() for x in r["rows"] if not x["hidden"]] == ["$61.3M"], str([x["fig"] for x in r["rows"] if not x["hidden"]]))
         r = search("marsh series")
@@ -417,7 +419,10 @@ def filters_search_sort():
         ok = all([x for x in s["rows"]] == sorted(s["rows"], key=lambda i: next(y["name"] for y in r["rows"] if y["id"] == i).lower()) for s in r["sections"])
         report("sort: Metric A–Z within each section", ok, str([[next(y["name"] for y in r["rows"] if y["id"] == i) for i in s["rows"]] for s in r["sections"]]))
         r = sort("change")
-        size = lambda i: float(re.sub(r"[^\d.]", "", next(y["pill"] for y in r["rows"] if y["id"] == i)) or -1)
+        def size(i):
+            pill = next(y["pill"] for y in r["rows"] if y["id"] == i)
+            n = float(re.sub(r"[^\d.]", "", pill) or -1)
+            return n / 100 if "bps" in pill and n >= 0 else n
         ok = all([size(i) for i in s["rows"]] == sorted([size(i) for i in s["rows"]], reverse=True) for s in r["sections"])
         report("sort: Biggest change first", ok, str([[size(i) for i in s["rows"]] for s in r["sections"]]))
         r = sort("page")
@@ -491,7 +496,7 @@ def exports():
                and str(text[2][0]).startswith("file:") and str(text[3][0]).startswith("Published 2026-10-21 · Captured "), str(text[:4]))
         report("Overview: the summary", any(r and r[0] == "Summary (built from page figures)" for r in text) and any(r and str(r[0]).startswith("• Revenue rose 14.2%") for r in text))
         heads = [i for i, r in enumerate(text) if r and isinstance(r[0], str) and re.fullmatch(r".+ \(\d+\)", r[0]) and bold[i][0]]
-        report("Overview: one table per section, headings in bold", [text[i][0] for i in heads] == ["Reported results (4)", "Guidance and outlook (3)"], str([text[i][0] for i in heads]))
+        report("Overview: one table per section, headings in bold", [text[i][0] for i in heads] == ["Reported results (19)", "Guidance and outlook (4)", "Also caught (2)"], str([text[i][0] for i in heads]))
         report("…each with a bold Metric, Figure, Change, Prior, Period header",
                all(text[i + 1][:5] == ["Metric", "Figure", "Change", "Prior", "Period"] and all(bold[i + 1][:5]) for i in heads))
         gp = next(r for r in ov["rows"] if r and r[0]["value"] == "Gross profit")

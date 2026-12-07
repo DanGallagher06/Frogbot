@@ -9,6 +9,9 @@
   // ---------------------------------------------------------------------------
 
   const WEIGHTS = {
+    // Units scoring at least this (below MIN_SCORE) aren't hopped to, but their figures are still
+    // listed in the expanded view's sections and the exports (step 23).
+    listingScore: 3,
     money: 3, // contains money (non-junk)
     percent: 3, // contains a percent or basis points
     perShare: 3, // contains a per-share figure
@@ -987,6 +990,21 @@
   // { text, kind: "sentence" | "row", headers, context, group, table, order }.
   // options: { totalWords, currentYear } (currentYear defaults to today's; set it in tests).
   // Adds numbers / score / reasons / chosen to each unit and returns { units, chosen }.
+  // The units the frog doesn't hop to but whose figures are listed (step 23): every other unit
+  // scoring at least WEIGHTS.listingScore, apart from reconciliation rows. Units in the opening
+  // highlights (list items before the first table) are marked _highlight: their segment growth
+  // can reach the card. blocks: the extracted blocks the units came from.
+  function listedUnits(units, chosen, blocks = []) {
+    const picked = new Set(chosen);
+    const firstTable = blocks.findIndex((b) => b.type === "table");
+    const listed = units.filter((u) => !picked.has(u) && !u.tableReconciliation && (u.score ?? 0) >= WEIGHTS.listingScore);
+    for (const u of listed) {
+      const b = u.blockIndexes ? u.blockIndexes[0] : -1;
+      if (blocks[b] && blocks[b].type === "list" && (firstTable < 0 || b < firstTable)) u._highlight = true;
+    }
+    return listed;
+  }
+
   function rankUnits(units, options = {}) {
     for (const unit of units) {
       // Rows arrive with their numbers already detected cell by cell (see buildUnits).
@@ -1201,6 +1219,7 @@
     scoreUnit,
     pickTargets,
     rankUnits,
+    listedUnits,
     topicOf,
     pageYear,
     figureGroups,

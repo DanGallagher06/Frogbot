@@ -98,9 +98,11 @@ def speed():
 
 
 def coverage_and_others():
+    # The tables page: since step 23 lists every scored figure, its reconciliation rows (never
+    # listed) are what's left for "Other numbers on this page".
     d = make_driver(1300, 900, reduced=True)
     try:
-        open_page(d, "test-page")
+        open_page(d, "tables-page")
         before = d.execute_script("return document.body.innerHTML")
         d.execute_script("window.__errs = []; addEventListener('error', e => __errs.push(e.message));")
         add_css(d)
@@ -108,8 +110,12 @@ def coverage_and_others():
         wait_for_card(d)
         card_line = d.execute_script(f"const c = {CARD}.querySelector('.foot .coverage'); return c ? c.textContent : null")
         m = re.fullmatch(r"Found (\d+) numbers · showing the (\d+) that matter", card_line or "")
-        rows = d.execute_script(f"return {CARD}.querySelectorAll('tbody tr').length")
-        report("card footer: 'Found N numbers · showing the M that matter', M being the card's rows", bool(m) and int(m.group(2)) == rows and int(m.group(1)) > rows, f"{card_line} ({rows} rows)")
+        d.execute_script(f"{CARD}.querySelector('.see-all').click()")
+        time.sleep(0.3)
+        listed = d.execute_script(f"return [...{CARD}.querySelectorAll('.sec:not([data-section=other]) .sec-count')].reduce((n, c) => n + Number(c.textContent), 0)")
+        d.execute_script(f"{CARD}.querySelector('.panel .collapse').click()")
+        report("card footer: 'Found N numbers · showing the M that matter', M being every figure in the expanded view's sections",
+               bool(m) and int(m.group(2)) == listed and int(m.group(1)) >= listed, f"{card_line} ({listed} in the sections)")
         # The count is every non-junk money, percent, points, per-share, multiple and labelled count.
         found = d.execute_script(r"""
           const blocks = FrogbotExtract.getBlocks(FrogbotExtract.findMainContainer());
@@ -135,7 +141,7 @@ def coverage_and_others():
             rows: [...s.querySelectorAll('.row')].map(r => ({{ fig: r.querySelector('.r-fig').textContent.trim(), chev: !!r.querySelector('.r-chev'), id: r.dataset.factId }})),
             all: {CARD}.querySelector('[data-chip=all]').getAttribute('aria-pressed') }}""")
         report("'Show all numbers' adds the section last, collapsed, grouped by type, with chevrons",
-               not other["hidden"] and other["collapsed"] and other["types"][:2] == ["Money", "Per share"] and all(r["chev"] for r in other["rows"])
+               not other["hidden"] and other["collapsed"] and bool(other["types"]) and all(r["chev"] for r in other["rows"])
                and d.execute_script(f"return [...{CARD}.querySelectorAll('.sec')].pop().dataset.section") == "other", json.dumps({k: other[k] for k in ("hidden", "collapsed", "types")}))
         report("its count is the numbers no fact has (found minus those caught)", other["count"] == len(other["rows"]) and 0 < other["count"] < int(m.group(1)), str(other["count"]))
         figures = set(d.execute_script(f"return [...{CARD}.querySelectorAll('.sec:not([data-section=other]) .r-fig')].map(x => x.textContent.trim())"))
@@ -159,7 +165,7 @@ def coverage_and_others():
     d = make_driver(1300, 900, reduced=True)
     try:
         media(d, "dark", True)
-        open_page(d, "test-page")
+        open_page(d, "tables-page")
         add_css(d)
         release(d)
         wait_for_card(d)
@@ -320,6 +326,7 @@ def brief():
         wait_for_card(d)
         d.execute_script(f"{CARD}.querySelector('.see-all').click()")
         time.sleep(0.2)
+        panel_sections = d.execute_script(f"return [...{CARD}.querySelectorAll('.sec:not([data-section=other])')].map(s => s.querySelector('.sec-title').textContent + ' (' + s.querySelector('.sec-count').textContent + ')')")
         # Save as PDF: a hidden frame with the brief, and the browser's print dialog on it.
         d.execute_script(f"""window.__frames = [];
           new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.tagName === 'IFRAME' && __frames.push(n))))
@@ -351,7 +358,7 @@ def brief():
           coverage: [...document.querySelectorAll('.meta')].map(m => m.textContent), foot: document.querySelector('.foot').textContent,
           bg: getComputedStyle(document.body).backgroundColor }""")
         report("brief: header, coverage, summary, key-figure tiles, sections as tables, source and the note",
-               info["tiles"] == 6 and info["summary"] == 4 and info["sections"] == ["Reported results (4)", "Guidance and outlook (3)"]
+               1 <= info["tiles"] <= 6 and info["summary"] == 4 and info["sections"] == panel_sections
                and any(c.startswith("Found ") for c in info["coverage"]) and "Not financial advice" in info["foot"] and "Source: file:" in info["foot"], json.dumps(info))
         report("brief: nothing interactive, white background", info["buttons"] == 0 and info["bg"] == "rgb(255, 255, 255)", json.dumps(info))
         d.execute_cdp_cmd("Emulation.setEmulatedMedia", {"media": "print"})

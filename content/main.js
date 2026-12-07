@@ -79,7 +79,10 @@
       }
       byElement.get(unit.element).units.push(unit);
     }
-    return { units, targets: [...byElement.values()], ms: performance.now() - started };
+    // Units the frog won't hop to but whose figures are worth listing (scored at least
+    // WEIGHTS.listingScore): their facts go to the expanded view's sections and the exports.
+    const listed = Score.listedUnits(units, chosen, blocks).map((u) => ({ element: u.element, highlight: u.highlight, units: [u], listed: true }));
+    return { units, targets: [...byElement.values()], listed, ms: performance.now() - started };
   }
 
   // With ?frogbot-fixed in the URL, test pages use their hand-placed data-frogbot-target
@@ -400,7 +403,7 @@
     if (debug) logFacts(facts);
     // With figures caught, the frog delivers the stat card; otherwise it stays at the last
     // target. Highlights stay until Escape.
-    if (facts.length) await deliverCard();
+    if (facts.some((f) => !f.listed && !f.promoted)) await deliverCard();
     window.__frogbotRunning = false;
   }
 
@@ -509,9 +512,15 @@
   function jumpTo(fact, index) {
     if (cancelled) return;
     const source = fact.sources[index] || fact.sources[0];
-    const marks = (markIndex.get(figureKey(source.blockIndex, source.matchStart)) || []).filter((m) => m.isConnected);
+    const key = figureKey(source.blockIndex, source.matchStart);
+    const marks = (markIndex.get(key) || []).filter((m) => m.isConnected);
     let target = marks[0];
     if (!target) {
+      // A source the frog never highlighted (a listed figure, or another place the same figure
+      // was listed) is highlighted when first asked for. Marks that existed and are gone (the
+      // site re-rendered) get the block outlined instead.
+      const entry = !markIndex.has(key) && cover.numbers.find((x) => x.key === key);
+      if (entry) return jumpToNumber(entry);
       const block = blocks[source.blockIndex];
       target = block && block.element.isConnected ? block.element : null;
       if (debug) console.log(`Frogbot: the highlight for ${fact.label} ${fact.display} has gone; outlining its block instead`, target);
@@ -589,7 +598,7 @@
   // One record per caught figure, the data behind the stat card (milestone 2).
   // The page's own title, structured data and dates give the facts' company, ticker and dates.
   const info = Extract.pageInfo();
-  const facts = Facts.buildFacts(targets, blocks, { page: info });
+  const facts = Facts.buildFacts([...targets, ...(scoring.listed || [])], blocks, { page: info });
   const page = { ...Facts.pageIdentity({ ...info, texts: blocks.map((b) => b.text) }), publishedDate: info.publishedDate, title: info.headline || info.title };
   // Every number found in the extracted content, and which of them the facts caught.
   const cover = Facts.coverage(scoring.units, facts);
