@@ -88,7 +88,7 @@ return {
   progress: sr.querySelector('.ai-progress') ? Number(sr.querySelector('.ai-progress').getAttribute('aria-valuenow')) : null,
   dropped: sr.querySelector('.ai-dropped') ? { text: sr.querySelector('.ai-dropped').textContent, title: sr.querySelector('.ai-dropped').title } : null,
   cardText: sr.querySelector('.card').textContent,
-  perched: fr ? Math.abs(fr.left + fr.width / 2 - (card.left + 6)) < 3 && Math.abs(fr.top + fr.height / 2 - (card.top - 16)) < 3 : false,
+  perched: fr ? Math.abs(fr.left + fr.width / 2 - (card.left + 6)) < 3 && Math.abs(fr.top + fr.height / 2 - (card.top - 12)) < 3 : false,
   log: window.__mockLog,
 };
 """

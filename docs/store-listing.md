@@ -43,14 +43,16 @@ Sources: [developer.chrome.com/docs/webstore/images](https://developer.chrome.co
 | `store-assets/logo-300.png` | 300×300 | — | Extension logo |
 | `store-assets/screenshot-1-hop.png` | 1280×800 | Screenshot 1 | Screenshot 1 |
 | `store-assets/screenshot-2-card.png` | 1280×800 | Screenshot 2 | Screenshot 2 |
-| `store-assets/screenshot-4-excel.png` | 1280×800 | Screenshot 3 | Screenshot 3 |
-| `store-assets/screenshot-3-card-dark.png` | 1280×800 | Screenshot 4 | Screenshot 4 |
+| `store-assets/screenshot-3-expanded.png` | 1280×800 | Screenshot 3 | Screenshot 3 |
+| `store-assets/screenshot-4-excel.png` | 1280×800 | Screenshot 4 | Screenshot 4 |
+| `store-assets/screenshot-5-card-dark.png` | 1280×800 | Screenshot 5 | Screenshot 5 |
 | `store-assets/small-tile-440x280.png` | 440×280 | Small promo tile | Small promotional tile |
 | `store-assets/marquee-1400x560.png` | 1400×560 | Marquee promo tile | Large promotional tile |
 
 Every image shows the built-in demo page (the fictional Lilypad Holdings) or Frogbot's own
-artwork; no third-party content. The Excel screenshot shows the export open in Microsoft Excel,
-with Excel's title bar cut off.
+artwork; no third-party content. Screenshot 3 is the expanded view. The Excel screenshot shows
+the export open in Microsoft Excel, with Excel's title bar cut off. Chrome takes at most five
+screenshots, so all five fit.
 
 ## Name
 
@@ -70,9 +72,13 @@ WHAT YOU GET
 • Every key figure highlighted on the page, colour-coded by type.
 • A card with one row per metric, in order of importance, with change arrows that are green when the move is good for that metric and red when it's bad.
 • A short summary of the headline numbers, with every number linked back to the page.
-• An expanded view with everything Frogbot caught: key figure tiles, every figure grouped into sections with its source sentence, plus search, filters and sorting.
+• A coverage line on every card, such as "Found 52 numbers · showing the 25 that matter", so you know how much of the page it looked at.
+• An expanded view with everything Frogbot caught: key figure tiles, then every figure grouped into sections (results, guidance, markets and valuation, the economy, operations and more), each with its source sentence, plus search, filters and sorting.
+• Share-price boards and quote tables go in their own collapsed Quotes section, so they never crowd out the results.
 • Click any row, or any number in the summary, to jump straight to that figure in the article.
-• Copy the table into a spreadsheet, or download it as an Excel workbook or a CSV in a documented format.
+• Copy the table into a spreadsheet, or download an Excel workbook (an overview sheet plus every figure) or a CSV in a documented format.
+• Copy as notes gives you a plain-text summary with the figures, ready to paste into your notes; Save as PDF makes a printable brief of the figures and summary.
+• Quick hop: in a hurry, set the frog's speed to Quick hop in the toolbar menu. If your system is set to reduce motion, the frog skips the hopping altogether.
 • Company name and ticker, periods, guidance ranges and earlier values picked up from the page.
 
 WHY IT'S DIFFERENT

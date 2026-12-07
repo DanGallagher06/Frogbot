@@ -193,7 +193,7 @@ def opening_and_closing():
                json.dumps(s["rect"]))
         report("focus moves to its collapse button", s["focus"] == "hbtn collapse", s["focus"])
         report("the frog perches at the panel's top-left edge, fully in view",
-               s["frogRect"] and abs(s["frogRect"]["cx"] - (s["rect"]["left"] - 20)) < 4 and s["frogRect"]["top"] >= 0 and s["frogRect"]["left"] >= 0,
+               s["frogRect"] and abs(s["frogRect"]["cx"] - (s["rect"]["left"] - 46 / 3)) < 4 and s["frogRect"]["top"] >= 0 and s["frogRect"]["left"] >= 0,
                json.dumps(s["frogRect"]))
         # The page beside it is visible, clickable and scrollable.
         beside = d.execute_script("const e = document.elementFromPoint(200, 400); return [!!e && !e.closest('.frogbot-card-host'), scrollY]")
@@ -262,7 +262,7 @@ def remembered_and_resizing():
         stored = d.execute_script("return JSON.parse(sessionStorage.getItem('__frogbotStore') || '{}')")
         report("the width is remembered", stored.get("expandedWidth") == round(w), json.dumps(stored))
         s = d.execute_script(STATE)
-        report("the frog follows the panel's edge as it resizes", s["frogRect"] and abs(s["frogRect"]["cx"] - (s["rect"]["left"] - 20)) < 4, json.dumps([s["frogRect"], s["rect"]["left"]]))
+        report("the frog follows the panel's edge as it resizes", s["frogRect"] and abs(s["frogRect"]["cx"] - (s["rect"]["left"] - 46 / 3)) < 4, json.dumps([s["frogRect"], s["rect"]["left"]]))
         click(d, ".panel .close")
 
         # Next run: straight to the expanded view, at the remembered width.

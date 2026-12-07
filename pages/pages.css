@@ -2,11 +2,11 @@
    and dark. */
 :root {
   color-scheme: light dark;
-  --accent: #2e9d4f;
-  --accent-dark: #237a3d;
-  --primary-bg: #237a3d;
+  --accent: #1f6b4a;
+  --accent-dark: #24784f;
+  --primary-bg: #24784f;
   --primary-fg: #ffffff;
-  --primary-hover: #1b5f30;
+  --primary-hover: #1a5c3f;
   --bg: #f6fbf4;
   --surface: #ffffff;
   --fg: #1c2a1e;
@@ -17,10 +17,10 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --accent-dark: #3fb865;
-    --primary-bg: #3fb865;
+    --accent-dark: #4fae7f;
+    --primary-bg: #4fae7f;
     --primary-fg: #0d1a11;
-    --primary-hover: #5fd283;
+    --primary-hover: #6cc595;
     --bg: #141a16;
     --surface: #1d2420;
     --fg: #e7eee8;

@@ -13,11 +13,11 @@
     :host { all: initial; }
     * { box-sizing: border-box; }
     .card {
-      --accent: #2e9d4f;
-      --accent-dark: #237a3d;
-      --primary-bg: #237a3d;
+      --accent: #1f6b4a;
+      --accent-dark: #24784f;
+      --primary-bg: #24784f;
       --primary-fg: #ffffff;
-      --primary-hover: #1b5f30;
+      --primary-hover: #1a5c3f;
       --bg: #ffffff;
       --fg: #1c2a1e;
       --muted: #6b766d;
@@ -155,6 +155,7 @@
     }
     .more:hover { background: var(--row-hover); }
     .empty { margin: 14px 14px 10px; color: var(--muted); font-size: 13px; }
+    .open-quotes { margin: 0 14px 10px; }
     /* The summary: short bullets above the table, its numbers linked to their figures. */
     .summary { margin: 4px 14px 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
     .summary-toggle {
@@ -269,16 +270,16 @@
         --muted: #9eaba1;
         --line: #33403a;
         --row-hover: #26302b;
-        --good: #5fd283;
+        --good: #6cc595;
         --bad: #ff7b6e;
         --neutral: #a3aaa5;
-        --accent-dark: #3fb865;
-        --primary-bg: #3fb865;
+        --accent-dark: #4fae7f;
+        --primary-bg: #4fae7f;
         --primary-fg: #0d1a11;
-        --primary-hover: #5fd283;
+        --primary-hover: #6cc595;
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.4);
       }
-      .close:hover, .expand:hover { background: #237a3d; }
+      .close:hover, .expand:hover { background: #24784f; }
     }
     /* Narrow windows: a full-width bottom sheet. */
     @media (max-width: 479.98px) {
@@ -293,11 +294,40 @@
     }
   `;
 
-  // The header icon: a simple frog face in white on the green strip.
-  const FACE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round">
-    <circle cx="7" cy="8" r="3.5"/><circle cx="17" cy="8" r="3.5"/>
-    <circle cx="7" cy="8" r="1.2" fill="#ffffff" stroke="none"/><circle cx="17" cy="8" r="1.2" fill="#ffffff" stroke="none"/>
-    <path d="M4.5 14.5c4 4.5 11 4.5 15 0"/></svg>`;
+  // The header mark (step 24): the geometric frog, top-down, pale on the green strip. The same
+  // drawing as assets/icon.svg. (FACE_SVG keeps its old name for the expanded view's kit.)
+  const MARK = {
+    legs: ["8.6,8.4 5.8,7.2 5.3,4.8", "15.4,8.4 18.2,7.2 18.7,4.8", "8.6,15.4 3.6,12.5 4.1,17.8 1.9,19.7", "15.4,15.4 20.4,12.5 19.9,17.8 22.1,19.7"],
+    pale: "#E8F3EC",
+    green: "#1F6B4A",
+    line: "#2F8A60",
+  };
+  const FACE_SVG = `<svg viewBox="0 0 24 24" fill="none" focusable="false">
+    <g stroke="${MARK.pale}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MARK.legs.map((p) => `<polyline points="${p}"/>`).join("")}</g>
+    <ellipse cx="12" cy="12.2" rx="5.3" ry="6.4" fill="${MARK.pale}"/>
+    <circle cx="9.2" cy="7.3" r="2.2" fill="${MARK.pale}"/><circle cx="14.8" cy="7.3" r="2.2" fill="${MARK.pale}"/>
+    <line x1="12" y1="10.2" x2="12" y2="16.8" stroke="${MARK.line}" stroke-width="0.9" stroke-linecap="round"/>
+    <circle cx="9.2" cy="7.3" r="1.2" fill="${MARK.green}"/><circle cx="14.8" cy="7.3" r="1.2" fill="${MARK.green}"/></svg>`;
+  // The mark on a rounded green square, built node by node (for the PDF brief, whose frame
+  // takes no HTML strings).
+  function markNode(doc, size) {
+    const NS = "http://www.w3.org/2000/svg";
+    const node = (tag, attrs) => {
+      const n = doc.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      return n;
+    };
+    const svg = node("svg", { viewBox: "0 0 24 24", width: size, height: size, "aria-hidden": "true" });
+    svg.appendChild(node("rect", { x: "0", y: "0", width: "24", height: "24", rx: "5.5", fill: MARK.green }));
+    const g = node("g", { transform: "translate(2.4 2.4) scale(0.8)" });
+    const legs = node("g", { fill: "none", stroke: MARK.pale, "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+    for (const p of MARK.legs) legs.appendChild(node("polyline", { points: p }));
+    g.append(legs, node("ellipse", { cx: "12", cy: "12.2", rx: "5.3", ry: "6.4", fill: MARK.pale }),
+      node("circle", { cx: "9.2", cy: "7.3", r: "2.2", fill: MARK.pale }), node("circle", { cx: "14.8", cy: "7.3", r: "2.2", fill: MARK.pale }),
+      node("circle", { cx: "9.2", cy: "7.3", r: "1.2", fill: MARK.green }), node("circle", { cx: "14.8", cy: "7.3", r: "1.2", fill: MARK.green }));
+    svg.appendChild(g);
+    return svg;
+  }
 
   const EXPAND_SVG = `<svg viewBox="0 0 20 20" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
     <path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6"/></svg>`;
@@ -577,7 +607,15 @@
         body.appendChild(more);
       }
     } else {
-      body.appendChild(el("p", "empty", "No headline figures here"));
+      // Only quotes caught (a quote board like Yahoo's): say how many, and open straight to them.
+      const quotes = facts.filter((f) => f.quote).length;
+      if (quotes) {
+        body.appendChild(el("p", "empty", `${quotes} quote${quotes === 1 ? "" : "s"} found`));
+        const open = el("button", "action primary open-quotes", "Open expanded view");
+        open.type = "button";
+        open.addEventListener("click", () => window.FrogbotCard.expand({ section: "quotes" }));
+        body.appendChild(open);
+      } else body.appendChild(el("p", "empty", "No headline figures here"));
     }
     const seeAll = el("button", "see-all", "See everything");
     seeAll.type = "button";
@@ -936,10 +974,11 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; background: #ffffff; color: #111111; font: 10.5pt/1.45 "Segoe UI", system-ui, Arial, sans-serif; }
     h1 { margin: 0 0 2pt; font-size: 17pt; line-height: 1.2; }
+    h1 svg { vertical-align: -3pt; margin-right: 3pt; }
     .meta { margin: 0; color: #444444; font-size: 9.5pt; }
     .url { margin: 2pt 0 0; color: #444444; font-size: 8.5pt; overflow-wrap: anywhere; }
-    .band { margin: 0 0 12pt; padding: 0 0 8pt; border-bottom: 2pt solid #2e9d4f; }
-    h2 { margin: 14pt 0 5pt; font-size: 11pt; text-transform: uppercase; letter-spacing: 0.04em; color: #1b5f30; break-after: avoid; }
+    .band { margin: 0 0 12pt; padding: 0 0 8pt; border-bottom: 2pt solid #1f6b4a; }
+    h2 { margin: 14pt 0 5pt; font-size: 11pt; text-transform: uppercase; letter-spacing: 0.04em; color: #1a5c3f; break-after: avoid; }
     ul { margin: 0; padding-left: 14pt; }
     li { margin: 1.5pt 0; }
     .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6pt; }
@@ -972,7 +1011,9 @@
     const body = doc.body;
     body.replaceChildren();
     const band = body.appendChild(h("header", "band"));
-    band.append(h("h1", null, t.title), h("p", "meta", t.meta.filter((m) => m !== location.href).join(" · ")));
+    const title = h("h1", null);
+    title.append(markNode(doc, 22), doc.createTextNode(t.title));
+    band.append(title, h("p", "meta", t.meta.filter((m) => m !== location.href).join(" · ")));
     const coverage = t.options.coverage;
     if (coverage) band.appendChild(h("p", "meta", window.FrogbotFacts.coverageLine(coverage)));
     band.appendChild(h("p", "url", location.href));
@@ -1325,7 +1366,7 @@
     },
 
     // Opens the expanded view in place of the card, and remembers that choice.
-    async expand({ animate = true, focus = true, remember = true } = {}) {
+    async expand({ animate = true, focus = true, remember = true, section = null } = {}) {
       if (!card || expanded || !window.FrogbotExpanded) return;
       if (!panel) {
         const saved = await prefs;
@@ -1338,6 +1379,7 @@
       placeAboveBars();
       panel.slideIn(animate && !matchMedia("(prefers-reduced-motion: reduce)").matches);
       if (focus) panel.focus();
+      if (section) panel.openSection(section);
       if (remember) storeSet({ [VIEW_KEY]: true });
       if (current.options.onMove) current.options.onMove();
     },
@@ -1395,7 +1437,7 @@
           { transform: "scale(0.08)", opacity: 0 },
           { transform: "scale(1)", opacity: 1 },
         ],
-        { duration: DROP_MS, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.15)" }
+        { duration: DROP_MS, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
       );
       try {
         await drop.finished;

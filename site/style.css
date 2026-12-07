@@ -1,11 +1,11 @@
 /* Frogbot's website: the extension's frog green, light and dark. */
 :root {
   color-scheme: light dark;
-  --accent: #2e9d4f;
-  --accent-strong: #237a3d;
-  --button-bg: #237a3d;
+  --accent: #1f6b4a;
+  --accent-strong: #24784f;
+  --button-bg: #24784f;
   --button-fg: #ffffff;
-  --button-hover: #1b5f30;
+  --button-hover: #1a5c3f;
   --bg: #f6fbf4;
   --surface: #ffffff;
   --fg: #1c2a1e;
@@ -13,15 +13,15 @@
   --line: #dfe8e0;
   --soft: #eaf5ec;
   --link: #1f6e37;
-  --hero-from: #3fb865;
-  --hero-to: #1b5f30;
+  --hero-from: #4fae7f;
+  --hero-to: #1a5c3f;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --accent-strong: #3fb865;
-    --button-bg: #3fb865;
+    --accent-strong: #4fae7f;
+    --button-bg: #4fae7f;
     --button-fg: #0d1a11;
-    --button-hover: #5fd283;
+    --button-hover: #6cc595;
     --bg: #141a16;
     --surface: #1d2420;
     --fg: #e7eee8;
@@ -29,7 +29,7 @@
     --line: #33403a;
     --soft: #22302a;
     --link: #6fd08f;
-    --hero-from: #237a3d;
+    --hero-from: #24784f;
     --hero-to: #0f2f19;
   }
 }
@@ -66,7 +66,7 @@ img { max-width: 100%; height: auto; }
 .button {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 11px 18px; border-radius: 10px; font-weight: 600; text-decoration: none;
-  background: #ffffff; color: #1b5f30; border: 0;
+  background: #ffffff; color: #1a5c3f; border: 0;
 }
 .button:hover { background: #eaf5ec; }
 .button.ghost { background: transparent; color: #fff; box-shadow: inset 0 0 0 2px rgba(255,255,255,.7); }

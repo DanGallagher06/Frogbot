@@ -119,7 +119,7 @@ highlight; the page is restored exactly as it was.
 - **PDFs.** Frogbot can't read PDFs yet. On a PDF (an address ending in .pdf, or any page the
   browser shows as a PDF) the popup says "Frogbot can't read PDFs yet. Open the HTML version of
   the page if there is one." and the shortcut does nothing.
-- **Popup.** The frog-face header, **Release the frog**, the shortcut, the **Use on-device AI**
+- **Popup.** The frog-mark header, **Release the frog**, the shortcut, the **Use on-device AI**
   switch with its availability note, **Help** and **Report a problem** links, and the version.
 - **Options page** ("Extension options" on the extensions page). The keyboard shortcut, and a
   **Developer** section with **Show what Frogbot reads** (the debug view: block outlines and
@@ -385,8 +385,10 @@ GIF.
 - Check the zip before uploading it: extract it to a folder and run the extension suite against
   that copy with `FROGBOT_EXTENSION_DIR=<folder> python tests/browser/test_extension.py`.
 - `uv run --with selenium --with pillow --with pywin32 python tools/store_assets.py` remakes the
-  store images in `store-assets/` from the built-in demo page (the Excel screenshot needs Windows
-  and Excel). The listing text is in `docs/store-listing.md`.
+  store images in `store-assets/` from the built-in demo page: five screenshots (the hop, the
+  card, the expanded view, the Excel export and the card in dark mode; the Excel one needs
+  Windows and Excel), the promo tiles and the Edge logo. The listing text is in
+  `docs/store-listing.md`.
 - The version is set in `manifest.json` only; the popup, welcome and options pages read it from
   there.
 
@@ -743,7 +745,7 @@ covers the whole window instead, and "Show on page" goes back to the card before
 Frogbot remembers whether you last used the expanded view, and its width, and opens it that way
 next time.
 
-- **Header**: the frog face, company and ticker, the page's title, its published date and how
+- **Header**: the frog mark, company and ticker, the page's title, its published date and how
   many figures were caught; collapse (back to the card) and ×.
 - **Summary**: the same summary as the card (the AI one when it's accepted), numbers linked.
 - **Key figures**: up to 6 tiles for the card's headline rows: the metric, the figure, a change
@@ -886,6 +888,31 @@ them.
 The extension icons come from `assets/icon.svg` (32, 48 and 128px) and the simplified
 `assets/icon-small.svg` (16px). After editing either, run `python tools/build_icons.py`, which
 renders them with headless Edge or Chrome.
+
+The look (step 24) is flat and geometric. The frog is seen from above: an oval body, folded
+legs drawn as straight strokes with rounded ends, two pale eyes that bulge from the sides of
+the head and a thin lighter line down its back, with no outlines, gradients or faces. One mark
+(the same frog, facing up, pale on a rounded deep-green square) is used everywhere: the
+toolbar icons, the card and panel headers (`MARK` in `content/card.js`, which must match
+`assets/icon.svg`), the popup, welcome, options and demo pages, the PDF brief, the website and
+its favicon. The 16px icon is just the body and the two eyes. The colours:
+
+| Use | Light | Dark |
+| --- | --- | --- |
+| Frog body, headers | `#1F6B4A` | `#1F6B4A` |
+| Frog's back line | `#2F8A60` | `#2F8A60` |
+| Eyes, mark | `#E8F3EC` | `#E8F3EC` |
+| Primary buttons, links | `#24784F` | `#4FAE7F` (dark text) |
+| Hover | `#1A5C3F` | `#6CC595` |
+| Tongue | `#E5735C`, 3px, round tip | same |
+
+Every text and button colour meets WCAG AA in light and dark mode. Highlights are a soft fill
+with a faint 1px ring in the same colour.
+
+To compare the look before and after a change, `tests/browser/look_screens.py FOLDER` saves
+the hop, the tongue, the card and the expanded view on the demo page, plus the popup and the
+welcome page, in light and dark mode; `tests/browser/icon_screens.py FOLDER [ASSETS]` renders
+the icons on light and dark toolbars and the frog at its page size.
 
 ## License and author
 

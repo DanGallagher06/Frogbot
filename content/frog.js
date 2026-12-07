@@ -6,20 +6,20 @@
   // Re-injection (clicking the button again) must not redefine the global.
   if (window.Frogbot) return;
 
-  const FROG_SIZE = 60;
+  const FROG_SIZE = 46;
   const TOP_MARGIN = 16;
   // Gap between the frog and the edge of the target it lands next to: the tongue's flick.
   const TONGUE_REACH = 70;
   const MIN_TONGUE_REACH = 30; // shrink to this before giving up on the left side
   const TONGUE_POKE = 12; // how far past the target's edge the tongue tip reaches
-  const MOUTH_OFFSET = 18; // distance from the frog's centre to its mouth
+  const MOUTH_OFFSET = 14; // distance from the frog's centre to its mouth
 
-  const HOP_MS = 400;
+  const HOP_MS = 280; // snappy (step 24)
   const TURN_MS = 150;
   // Tongue extend/retract time per direction: ~150ms at TONGUE_REACH, clamped.
-  const TONGUE_MS = 150;
-  const TONGUE_MIN_MS = 100;
-  const TONGUE_MAX_MS = 250;
+  const TONGUE_MS = 120;
+  const TONGUE_MIN_MS = 80;
+  const TONGUE_MAX_MS = 200;
   const QUICK_FLICK_RATIO = 0.6; // extra flicks at the same target are quicker
   const QUICK_FLICK_MIN_MS = 70;
   const SCROLL_SETTLE_MS = 100;
@@ -30,48 +30,27 @@
   // and no web_accessible_resources are needed. Faces down the page.
   // FROG_SVG_START: generated from assets/frog.svg by tools/sync_frog_svg.py; don't edit by hand.
   const FROG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" focusable="false">
-      <g class="frogbot-leg frogbot-leg-back-left" id="frogbot-leg-back-left" fill="#43a047" stroke="#2e6b2f" stroke-width="1.5">
-        <ellipse cx="74" cy="27" rx="7" ry="15" transform="rotate(30 74 27)"/>
-        <circle cx="88" cy="11" r="3"/>
-        <circle cx="84" cy="6" r="3"/>
-        <circle cx="79" cy="8" r="3"/>
+      <g class="frogbot-leg frogbot-leg-back-left" id="frogbot-leg-back-left" fill="none" stroke="#1F6B4A" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="62,34 84,46 82,24 91,16"/>
       </g>
-      <g class="frogbot-leg frogbot-leg-back-right" id="frogbot-leg-back-right" fill="#43a047" stroke="#2e6b2f" stroke-width="1.5">
-        <ellipse cx="26" cy="27" rx="7" ry="15" transform="rotate(-30 26 27)"/>
-        <circle cx="12" cy="11" r="3"/>
-        <circle cx="16" cy="6" r="3"/>
-        <circle cx="21" cy="8" r="3"/>
+      <g class="frogbot-leg frogbot-leg-back-right" id="frogbot-leg-back-right" fill="none" stroke="#1F6B4A" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="38,34 16,46 18,24 9,16"/>
       </g>
-      <g class="frogbot-leg frogbot-leg-front-left" id="frogbot-leg-front-left" fill="#43a047" stroke="#2e6b2f" stroke-width="1.5">
-        <ellipse cx="73" cy="71" rx="4" ry="9" transform="rotate(-40 73 71)"/>
-        <circle cx="81" cy="78" r="2.2"/>
-        <circle cx="79" cy="82" r="2.2"/>
-        <circle cx="75" cy="82" r="2.2"/>
+      <g class="frogbot-leg frogbot-leg-front-left" id="frogbot-leg-front-left" fill="none" stroke="#1F6B4A" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="64,64 78,72 80,84"/>
       </g>
-      <g class="frogbot-leg frogbot-leg-front-right" id="frogbot-leg-front-right" fill="#43a047" stroke="#2e6b2f" stroke-width="1.5">
-        <ellipse cx="27" cy="71" rx="4" ry="9" transform="rotate(40 27 71)"/>
-        <circle cx="19" cy="78" r="2.2"/>
-        <circle cx="21" cy="82" r="2.2"/>
-        <circle cx="25" cy="82" r="2.2"/>
+      <g class="frogbot-leg frogbot-leg-front-right" id="frogbot-leg-front-right" fill="none" stroke="#1F6B4A" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="36,64 22,72 20,84"/>
       </g>
       <g class="frogbot-body">
-        <ellipse cx="50" cy="48" rx="22" ry="27" fill="#4caf50" stroke="#2e6b2f" stroke-width="1.5"/>
-        <ellipse cx="50" cy="71" rx="16" ry="12" fill="#4caf50" stroke="#2e6b2f" stroke-width="1.5"/>
-        <ellipse cx="50" cy="56" rx="21" ry="22" fill="#4caf50"/>
-        <circle cx="42" cy="38" r="3.5" fill="#3b8f3f"/>
-        <circle cx="57" cy="32" r="2.8" fill="#3b8f3f"/>
-        <circle cx="55" cy="48" r="3.2" fill="#3b8f3f"/>
-        <circle cx="43" cy="54" r="2.4" fill="#3b8f3f"/>
-        <circle cx="47" cy="81" r="0.9" fill="#2e6b2f"/>
-        <circle cx="53" cy="81" r="0.9" fill="#2e6b2f"/>
+        <ellipse cx="50" cy="51" rx="24" ry="25" fill="#1F6B4A"/>
+        <circle cx="35" cy="68" r="9" fill="#1F6B4A"/>
+        <circle cx="65" cy="68" r="9" fill="#1F6B4A"/>
+        <line x1="50" y1="31" x2="50" y2="60" stroke="#2F8A60" stroke-width="2.5" stroke-linecap="round"/>
       </g>
       <g class="frogbot-eyes">
-        <circle cx="39" cy="74" r="6.5" fill="#8fd16a" stroke="#2e6b2f" stroke-width="1.5"/>
-        <circle cx="61" cy="74" r="6.5" fill="#8fd16a" stroke="#2e6b2f" stroke-width="1.5"/>
-        <circle cx="39" cy="75.5" r="3.6" fill="#1b1b1b"/>
-        <circle cx="61" cy="75.5" r="3.6" fill="#1b1b1b"/>
-        <circle cx="38" cy="74.3" r="1.1" fill="#ffffff"/>
-        <circle cx="60" cy="74.3" r="1.1" fill="#ffffff"/>
+        <circle cx="35" cy="68" r="5" fill="#E8F3EC"/>
+        <circle cx="65" cy="68" r="5" fill="#E8F3EC"/>
       </g>
     </svg>`;
   // FROG_SVG_END
@@ -203,7 +182,7 @@
       ? [{ translate: from }, { translate: to }]
       : [
           { translate: from, scale: 1 },
-          { translate: mid, scale: 1.25 },
+          { translate: mid, scale: 1.12 },
           { translate: to, scale: 1 },
         ];
 
@@ -214,7 +193,7 @@
     // Swaps the legs from "tucked" to "stretched" (see frogbot.css).
     frog.classList.add("frogbot-hopping");
     try {
-      await animate(frog, keyframes, { duration: duration(HOP_MS), easing: "ease-in-out" });
+      await animate(frog, keyframes, { duration: duration(HOP_MS), easing: "cubic-bezier(0.45, 0, 0.2, 1)" });
     } finally {
       frog.classList.remove("frogbot-hopping");
     }

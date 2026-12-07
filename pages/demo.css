@@ -5,7 +5,7 @@
   align-items: center;
   gap: 8px 14px;
   padding: 10px 20px;
-  background: #2e9d4f;
+  background: #1f6b4a;
   color: #ffffff;
   font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -16,7 +16,7 @@
   border: 2px solid #ffffff;
   border-radius: 9px;
   background: #ffffff;
-  color: #1b5f30;
+  color: #1a5c3f;
   font-family: inherit;
   font-size: 15px;
   font-weight: 700;

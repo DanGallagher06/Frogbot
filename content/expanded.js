@@ -14,11 +14,11 @@
 
   const STYLE = `
     .panel {
-      --accent: #2e9d4f;
-      --accent-dark: #237a3d;
-      --primary-bg: #237a3d;
+      --accent: #1f6b4a;
+      --accent-dark: #24784f;
+      --primary-bg: #24784f;
       --primary-fg: #ffffff;
-      --primary-hover: #1b5f30;
+      --primary-hover: #1a5c3f;
       --bg: #ffffff;
       --surface: #f6faf6;
       --fg: #1c2a1e;
@@ -389,19 +389,19 @@
         --row-hover: #26302b;
         --tag-bg: #2c3631;
         --mark: #5c4a0c;
-        --good: #5fd283;
+        --good: #6cc595;
         --good-bg: #1f3a28;
         --bad: #ff7b6e;
         --bad-bg: #432421;
         --neutral: #b0b8b2;
         --neutral-bg: #2c3631;
-        --accent-dark: #3fb865;
-        --primary-bg: #3fb865;
+        --accent-dark: #4fae7f;
+        --primary-bg: #4fae7f;
         --primary-fg: #0d1a11;
-        --primary-hover: #5fd283;
+        --primary-hover: #6cc595;
         box-shadow: -8px 0 30px rgba(0, 0, 0, 0.5);
       }
-      .hbtn:hover { background: #237a3d; }
+      .hbtn:hover { background: #24784f; }
     }
     /* Narrow windows: the panel covers the whole window. */
     @media (max-width: ${FULL_BELOW - 0.02}px) {
@@ -1030,6 +1030,13 @@
         }
       },
       isFullWindow: () => innerWidth < FULL_BELOW,
+      // Opens a section ("quotes") and brings it to the top of the panel.
+      openSection(key) {
+        const s = sections.find((x) => x.g.key === key);
+        if (!s) return;
+        s.open(true);
+        body.scrollTop = Math.max(0, s.sec.offsetTop - 8);
+      },
       setWidth: (w) => setWidth(w, false),
     };
   }

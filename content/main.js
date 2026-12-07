@@ -20,14 +20,14 @@
   window.__frogbotRunning = true;
 
   const debug = window.__frogbotDebug === true;
-  const FROG_SIZE = 60;
+  const FROG_SIZE = 46;
   const MAX_FLICKS_PER_TARGET = 3;
   const EXTRA_FLICK_PAUSE_MS = 120;
   const START_CLEARANCE = 10; // gap between the frog's bottom edge and the first block
   const MAX_ABOVE_CONTAINER = 80; // how far above the main container the frog may start
   const SEARCH_STEP = 20; // grid spacing when looking for a clear start spot
   const SITE_HEADERS = "header, [role='banner']";
-  const CARD_PERCH = { dx: 6, dy: -16 }; // the frog's spot relative to the card's top-left corner
+  const CARD_PERCH = { dx: 6, dy: -12 }; // the frog's spot relative to the card's top-left corner
 
   let cancelled = false;
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

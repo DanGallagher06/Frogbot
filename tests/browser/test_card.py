@@ -67,7 +67,7 @@ def test_page_checks():
                f"marks when card appeared {first_visible and first_visible['marks']}, final {final['marks']}")
         report("test-page: card drops in with an animation", drop_animated)
         report("test-page: frog perched on the card's top-left corner, position fixed",
-               final["frogPosition"] == "fixed" and abs(final["frogRect"]["cx"] - (final["rect"]["left"] + 6)) < 3 and abs(final["frogRect"]["cy"] - (final["rect"]["top"] - 16)) < 3,
+               final["frogPosition"] == "fixed" and abs(final["frogRect"]["cx"] - (final["rect"]["left"] + 6)) < 3 and abs(final["frogRect"]["cy"] - (final["rect"]["top"] - 12)) < 3,
                f"frog centre {final['frogRect']}, card {final['rect']}")
         report("test-page: card fixed bottom-right, 16px from the edges, 360px wide",
                abs(final["view"]["w"] - final["rect"]["right"] - 16) < 1.5 and abs(final["view"]["h"] - final["rect"]["bottom"] - 16) < 1.5 and abs(final["rect"]["width"] - 360) < 1,

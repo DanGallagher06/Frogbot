@@ -7,9 +7,10 @@ earnings release from the fictional Lilypad Holdings, so no third-party content)
 
 - screenshot-1-hop.png       1280x800  the frog mid-hop, figures highlighted behind it
 - screenshot-2-card.png      1280x800  the card with its figures and summary (light)
-- screenshot-3-card-dark.png 1280x800  the same in dark mode
+- screenshot-3-expanded.png  1280x800  the expanded view: every figure on the page, by section
 - screenshot-4-excel.png     1280x800  the card's Excel export open in Microsoft Excel (Windows
                                        with Excel only; skipped otherwise)
+- screenshot-5-card-dark.png 1280x800  the card in dark mode
 - small-tile-440x280.png     440x280   small promo tile (both stores)
 - marquee-1400x560.png       1400x560  marquee / large promo tile (both stores)
 - logo-300.png               300x300   Edge Add-ons extension logo
@@ -101,8 +102,9 @@ def demo_run(d, ext, scheme):
     d.execute_cdp_cmd("Page.bringToFront", {})
     d.get(f"chrome-extension://{ext}/pages/demo.html")
     wait(d, "document.readyState === 'complete'")
-    # Turn the on-device AI off for the run: the rules summary is what most browsers show.
-    d.execute_script("chrome.storage.local.set({ useAI: false })")
+    # Turn the on-device AI off for the run (the rules summary is what most browsers show), and start
+    # on the card: opening the expanded view for its screenshot remembers it as the preferred view.
+    d.execute_script("chrome.storage.local.set({ useAI: false, expandedView: false })")
     time.sleep(0.3)
     d.find_element("id", "demo-release").click()
 
@@ -137,11 +139,16 @@ def screenshots(d, ext, downloads):
     else:
         print("screenshot-4-excel.png: skipped (no download)")
 
-    # 3. The card in dark mode.
+    # 3. The expanded view, opened from the card (after the export: closing it closes the card).
+    d.execute_script(f"{CARD}.querySelector('.see-all').click()")
+    time.sleep(1.0)
+    save(grab(d, (1280, 800)), "screenshot-3-expanded.png", (1280, 800))
+
+    # 5. The card in dark mode.
     demo_run(d, ext, "dark")
     wait(d, f"!!document.querySelector('.frogbot-card-host') && {CARD}.querySelectorAll('tr').length > 3", 90)
     time.sleep(2.5)
-    save(grab(d, (1280, 800)), "screenshot-3-card-dark.png", (1280, 800))
+    save(grab(d, (1280, 800)), "screenshot-5-card-dark.png", (1280, 800))
     return card
 
 
@@ -218,7 +225,7 @@ TITLE_BAR = 48  # Excel's title bar, in pixels at 100% scaling
 
 TILE = """<!doctype html><html><head><meta charset="utf-8"><style>
   html, body {{ margin: 0; width: {w}px; height: {h}px; overflow: hidden; }}
-  body {{ background: radial-gradient(120% 140% at 15% 20%, #3fb865 0%, #2e9d4f 45%, #1b5f30 100%);
+  body {{ background: radial-gradient(120% 140% at 15% 20%, #4fae7f 0%, #1f6b4a 45%, #1a5c3f 100%);
          font-family: "Segoe UI", system-ui, sans-serif; color: #fff; position: relative; }}
   .pad {{ position: absolute; border-radius: 50%; background: rgba(255,255,255,.07); }}
   .brand {{ position: absolute; display: flex; align-items: center; }}
@@ -302,7 +309,7 @@ def main():
         demo_run(d, ext, "light")
         wait(d, f"!!document.querySelector('.frogbot-card-host') && {CARD}.querySelectorAll('tr').length > 3", 90)
         time.sleep(2.5)
-        r = d.execute_script(f"""const root = {CARD}; const el = root.querySelector('.card') || root.firstElementChild;
+        r = d.execute_script(f"""const root = {CARD}; const el = root.querySelector('.card:not(.measuring)') || root.firstElementChild;
             const b = el.getBoundingClientRect(); return [b.left, b.top, b.right, Math.min(b.bottom, innerHeight)];""")
         CARD_RECT = tuple(round(v) for v in r)
         # The frog sits on the card's top edge: hide it for the tile's cut-out of the card.

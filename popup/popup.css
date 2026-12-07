@@ -1,9 +1,9 @@
 :root {
   color-scheme: light dark;
-  --accent: #2e9d4f;
-  --primary-bg: #237a3d;
+  --accent: #1f6b4a;
+  --primary-bg: #24784f;
   --primary-fg: #ffffff;
-  --primary-hover: #1b5f30;
+  --primary-hover: #1a5c3f;
   --bg: #f6fbf4;
   --fg: #1c2a1e;
   --muted: #5e6b60;
@@ -13,9 +13,9 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --primary-bg: #3fb865;
+    --primary-bg: #4fae7f;
     --primary-fg: #0d1a11;
-    --primary-hover: #5fd283;
+    --primary-hover: #6cc595;
     --bg: #1d2420;
     --fg: #e7eee8;
     --muted: #a3b0a6;

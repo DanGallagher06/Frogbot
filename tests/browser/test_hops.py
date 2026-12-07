@@ -105,7 +105,7 @@ def full_run_checks(d):
     c = q(d, COUNTS)
     # Fixed targets catch no figures, so there are no facts and no card: the frog stays put.
     report("frog stays, highlights stay, no tongue left", c == {"frog": 1, "tongue": 0, "any": 1, "hl": 4}, json.dumps(c))
-    report("highlight is a yellow background", "255, 224, 70" in q(d, "getComputedStyle(document.querySelector('.frogbot-hl')).backgroundColor"))
+    report("highlight is a soft yellow background", "250, 214, 70" in q(d, "getComputedStyle(document.querySelector('.frogbot-hl')).backgroundColor"))
     d.execute_script("window.scrollTo(0,0)")
     time.sleep(0.2)
     link_ok = q(d, "(() => { const a=[...document.querySelectorAll('.nav a')][2]; const r=a.getBoundingClientRect(); return document.elementFromPoint(r.left+r.width/2, r.top+r.height/2) === a })()")
