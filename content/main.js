@@ -1,6 +1,8 @@
-// Frogbot: entry point, injected after frog.js, highlight.js, extract.js, score.js, facts.js,
-// summary.js, ai-summary.js and card.js each time "Release the frog" is clicked. The popup sets window.__frogbotDebug first.
-(() => {
+// Frogbot: entry point, injected after shared/modes.js, frog.js, highlight.js, extract.js, score.js,
+// facts.js, summary.js, ai-summary.js and card.js each time "Release the frog" is clicked. The
+// release sets the window.__frogbot* flags first (debug, AI, speed, mode, suggestions).
+// window.FrogbotRun() runs the frog once; switching modes on the card runs it again in the new mode.
+window.FrogbotRun = () => {
   const Frogbot = window.Frogbot;
   const Highlight = window.FrogbotHighlight;
   const Extract = window.FrogbotExtract;
@@ -9,10 +11,11 @@
   const Card = window.FrogbotCard;
   const Summary = window.FrogbotSummary;
   const AI = window.FrogbotAI;
+  const Modes = window.FrogbotModes;
 
   // One run at a time: releasing again mid-run does nothing. Once a run has finished, its
   // frog, card and highlights make way for the new run.
-  if (!Frogbot || !Highlight || !Extract || !Score || !Facts || !Summary || !AI || !Card) return;
+  if (!Frogbot || !Highlight || !Extract || !Score || !Facts || !Summary || !AI || !Card || !Modes) return;
   if (Frogbot.isShowing()) {
     if (window.__frogbotRunning) return;
     Frogbot.remove();
@@ -20,6 +23,10 @@
   window.__frogbotRunning = true;
 
   const debug = window.__frogbotDebug === true;
+  // The mode (shared/modes.js): what to catch, how the frog moves and how the run ends. Every
+  // difference between modes comes from its definition.
+  const mode = Modes.get(window.__frogbotMode);
+  Frogbot.setPace(mode.motion.pace);
   const FROG_SIZE = 46;
   const MAX_FLICKS_PER_TARGET = 3;
   const EXTRA_FLICK_PAUSE_MS = 120;
@@ -36,7 +43,9 @@
   // skipped: pause(ms, true)), and the results come straight away.
   const quickHop = () => window.__frogbotSpeed === "quick" && !reducedMotion();
   const QUICK_PAUSE = 6;
-  const pause = (ms, skippable = false) => (quickHop() && skippable ? Promise.resolve() : sleep(quickHop() ? ms / QUICK_PAUSE : ms));
+  // The mode's pace shortens the pauses too (Reader's is 1: the full show).
+  const pause = (ms, skippable = false) =>
+    quickHop() && skippable ? Promise.resolve() : sleep(quickHop() ? ms / QUICK_PAUSE : reducedMotion() ? ms : ms / mode.motion.pace);
   // Each caught figure's marks, by "blockIndex:offset" (the same key as a fact's sources), so
   // the stat card can jump back to them.
   const markIndex = new Map();
@@ -71,7 +80,8 @@
     const started = performance.now();
     const units = Extract.buildUnits(blocks, Score);
     const totalWords = blocks.reduce((sum, b) => sum + b.text.split(/\s+/).length, 0);
-    const { chosen } = Score.rankUnits(units, { totalWords });
+    const { maxTargets, wordsPerTarget, maxRowsPerTable, listingScore } = mode.catch;
+    const { chosen } = Score.rankUnits(units, { totalWords, maxTargets, wordsPerTarget, maxRowsPerTable });
     const byElement = new Map();
     for (const unit of chosen) {
       if (!byElement.has(unit.element)) {
@@ -81,7 +91,7 @@
     }
     // Units the frog won't hop to but whose figures are worth listing (scored at least
     // WEIGHTS.listingScore): their facts go to the expanded view's sections and the exports.
-    const listed = Score.listedUnits(units, chosen, blocks).map((u) => ({ element: u.element, highlight: u.highlight, units: [u], listed: true }));
+    const listed = Score.listedUnits(units, chosen, blocks, { listingScore }).map((u) => ({ element: u.element, highlight: u.highlight, units: [u], listed: true }));
     return { units, targets: [...byElement.values()], listed, ms: performance.now() - started };
   }
 
@@ -372,12 +382,24 @@
     }
 
     await pause(500);
+    let previous = null;
     for (const target of targets) {
       if (cancelled) return;
-      await Frogbot.hopTo(target.element);
+      if (previous && closeBy(previous, target)) {
+        // Close to the last target (the mode's cluster distance): turn and flick from here.
+        const r = target.element.getBoundingClientRect();
+        await Frogbot.faceTowards(r.left + scrollX + r.width / 2, r.top + scrollY + r.height / 2);
+        stats.flicksInPlace += 1;
+        if (cancelled) return;
+        await pause(EXTRA_FLICK_PAUSE_MS, true);
+      } else {
+        await Frogbot.hopTo(target.element);
+        stats.hops += 1;
+        if (cancelled) return;
+        await pause(200, true);
+      }
       if (cancelled) return;
-      await pause(200, true);
-      if (cancelled) return;
+      previous = target;
       const plan = planFigures(target);
       if (!plan.flicks.length) {
         // Nothing to catch exactly (or ?frogbot-fixed targets): the whole block or row.
@@ -396,15 +418,98 @@
           },
           { quick: i > 0 }
         );
+        stats.flicks += 1;
       }
       if (cancelled) return;
+      markRead(lastBlockOf(target));
       await pause(400, true);
     }
+    markRead(Infinity);
     if (debug) logFacts(facts);
     // With figures caught, the frog delivers the stat card; otherwise it stays at the last
     // target. Highlights stay until Escape.
     if (facts.some((f) => !f.listed && !f.promoted)) await deliverCard();
-    window.__frogbotRunning = false;
+    // (A run that was cancelled, by Escape or a mode switch, has already said so; a new run may
+    // be going.)
+    if (!cancelled) window.__frogbotRunning = false;
+  }
+
+  // Is this target close enough to the last one to catch without hopping? In the same block (a
+  // table or list), or within the mode's cluster distance of it, and in the window already.
+  function closeBy(previous, target) {
+    const distance = mode.motion.cluster;
+    if (!distance || !previous.element.isConnected || !target.element.isConnected) return false;
+    const a = previous.element.getBoundingClientRect();
+    const b = target.element.getBoundingClientRect();
+    if (b.top < 0 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth || !b.width) return false;
+    const blockOf = (el) => el.closest("table, ul, ol, dl");
+    const sameBlock = Boolean(blockOf(previous.element)) && blockOf(previous.element) === blockOf(target.element);
+    const gap = Math.max(0, b.top - a.bottom, a.top - b.bottom);
+    if (!sameBlock && gap > distance) return false;
+    // Within the tongue's comfortable reach of the frog's mouth.
+    const mouth = Frogbot.mouthPosition();
+    const mx = mouth.x - scrollX;
+    const my = mouth.y - scrollY;
+    const dx = Math.max(b.left - mx, 0, mx - b.right);
+    const dy = Math.max(b.top - my, 0, my - b.bottom);
+    return Math.hypot(dx, dy) <= distance + 110;
+  }
+
+  // ---- Coverage marks (the mode's marks.coverage): a check in the margin by each block read ----
+
+  const CHECK_SVG = `<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.2 6.4l2.4 2.4 5.2-5.4"/></svg>`;
+  const readMarks = new Map(); // block index -> { el, block, anchor }
+  const markedAnchors = new Set(); // one mark per table row (its cells are blocks of their own)
+  let markBlocks = [];
+
+  // The blocks to mark: all of them, or above marks.maxBlocks only those with scored figures.
+  function setUpMarks() {
+    if (!mode.marks.coverage) return;
+    const scored = new Set(scoring.units.filter((u) => (u.score ?? 0) > 0).flatMap((u) => u.blockIndexes || []));
+    markBlocks = blocks.length > mode.marks.maxBlocks ? blocks.filter((b) => scored.has(b.index)) : blocks.slice();
+    window.addEventListener("resize", placeMarks);
+  }
+
+  // The last block a target's figures came from (blocks above it have been read by then).
+  const lastBlockOf = (target) => Math.max(-1, ...target.units.flatMap((u) => u.blockIndexes || []));
+
+  // What a block's mark sits beside: its table row (one mark per row), else the block itself.
+  const anchorOf = (block) => block.element.closest("tr") || block.element;
+
+  function placeMark(mark) {
+    const r = mark.anchor.getBoundingClientRect();
+    const box = container.getBoundingClientRect();
+    // In the left margin (of the block, or of the main content if that's further left), beside
+    // the first line; never off the page.
+    const x = Math.max(2, Math.min(r.left, box.left) + scrollX - 18);
+    const y = r.top + scrollY + Math.min(r.height, 22) / 2 - 6;
+    mark.el.style.translate = `${x}px ${y}px`;
+  }
+
+  function placeMarks() {
+    for (const mark of readMarks.values()) if (mark.block.element.isConnected) placeMark(mark);
+  }
+
+  // Marks every block up to (and including) this block index that hasn't been marked yet.
+  function markRead(upTo) {
+    if (cancelled || !markBlocks.length) return;
+    for (const block of markBlocks) {
+      if (block.index > upTo || readMarks.has(block.index) || !block.element.isConnected) continue;
+      const anchor = anchorOf(block);
+      if (markedAnchors.has(anchor)) continue; // that row is marked already
+      const r = block.element.getBoundingClientRect();
+      if (!r.width || !r.height) continue; // hidden
+      const el = document.createElement("div");
+      el.className = "frogbot-read-mark";
+      el.setAttribute("data-frogbot", "");
+      el.setAttribute("aria-hidden", "true");
+      el.innerHTML = CHECK_SVG;
+      const mark = { el, block, anchor };
+      readMarks.set(block.index, mark);
+      markedAnchors.add(anchor);
+      placeMark(mark);
+      document.documentElement.appendChild(el);
+    }
   }
 
   // The frog hops to the bottom-right corner, perches on the card's top-left corner and
@@ -426,7 +531,25 @@
     const summary = ai.phase === "done" && ai.summary ? ai.summary : rulesSummary;
     // The card sits above cookie bars and sticky footers; if it moves, the frog moves with it.
     const onMove = () => perched && Frogbot.placeAt(perchOn(Card.rect()));
-    Card.show(facts, { hidden: true, onClose: () => Frogbot.remove(), onJump: jumpTo, onJumpNumber: jumpToNumber, summary, ai: { ...ai }, onGetAI: getAI, page, onMove, coverage: cover });
+    Card.show(facts, {
+      hidden: true, onClose: () => Frogbot.remove(), onJump: jumpTo, onJumpNumber: jumpToNumber, summary, ai: { ...ai }, onGetAI: getAI, page, onMove, coverage: cover,
+      mode, modes: Modes.list(), onMode: switchMode, suggestion,
+    });
+    if (mode.result.view === "expanded") {
+      // Straight to the expanded view (not remembered as the preferred view: that's Reader's
+      // choice), then the frog hops onto its edge.
+      await Card.expand({ animate: !reducedMotion() && !quickHop(), remember: false, focus: true });
+      await Card.reveal({ animate: false });
+      if (cancelled) return;
+      const spot = perchOn(Card.rect());
+      await Frogbot.hopToFixed(spot);
+      if (cancelled) return;
+      await Frogbot.faceTowards(spot.x, spot.y + FROG_SIZE);
+      if (cancelled) return;
+      perched = true;
+      onMove();
+      return;
+    }
     if (quickHop()) {
       // The results straight away (the card, or the expanded view if that's how it was left);
       // then the frog hops onto them.
@@ -561,6 +684,18 @@
     Frogbot.faceTowards(r.left + r.width / 2, innerHeight / 2).catch(() => {});
   }
 
+  // ---- Switching modes (the card's mode menu) ----
+
+  // Cleans up this run completely (frog, highlights, card, marks) and runs again on this page in
+  // the new mode, which also becomes the remembered one.
+  function switchMode(id) {
+    if (!Modes.exists(id)) return;
+    Modes.choose(id, location.href).catch(() => {});
+    Frogbot.remove();
+    window.__frogbotMode = id;
+    window.FrogbotRun();
+  }
+
   // Debug only: the fact records built from this run's targets.
   function logFacts(list) {
     console.table(
@@ -595,6 +730,9 @@
 
   const scoring = scoreAndPick(blocks);
   const targets = fixedTargets() || scoring.targets;
+  // What the run did, for checks: hops, flicks, and targets caught without hopping.
+  const stats = { mode: mode.id, targets: targets.length, hops: 0, flicks: 0, flicksInPlace: 0 };
+  window.__frogbotStats = stats;
   // One record per caught figure, the data behind the stat card (milestone 2).
   // The page's own title, structured data and dates give the facts' company, ticker and dates.
   const info = Extract.pageInfo();
@@ -602,6 +740,13 @@
   const page = { ...Facts.pageIdentity({ ...info, texts: blocks.map((b) => b.text) }), publishedDate: info.publishedDate, title: info.headline || info.title };
   // Every number found in the extracted content, and which of them the facts caught.
   const cover = Facts.coverage(scoring.units, facts);
+  // What kind of page this is, and a better mode for it if one exists (never switched to
+  // automatically; the card offers it). Suggestions can be turned off on the options page.
+  const pageType = Extract.detectPageType({ blocks, info, identity: page });
+  const suggested = window.__frogbotSuggest === false ? null : Modes.suggestionFor(pageType.type, mode.id);
+  const suggestion = suggested ? { mode: suggested, pageType: pageType.type, typeName: Modes.PAGE_TYPE_NAMES[pageType.type] || pageType.type } : null;
+  stats.pageType = pageType.type;
+  if (debug) console.log(`Frogbot: ${mode.name} mode; this looks like a ${pageType.type} page`, pageType.signals);
   // The rules summary, and the sentences and rows the AI summary is written from (page order).
   const rulesSummary = Summary.rulesSummary(facts);
   // (Not reconciliation table rows: their figures stay out of the summary.)
@@ -612,6 +757,7 @@
     .map((u) => u.text);
 
   Frogbot.show(startPosition(container, blocks));
+  setUpMarks();
   if (debug) showDebug(container, blocks, extractMs, scoring);
 
   document.addEventListener("keydown", onKeyDown, true);
@@ -621,6 +767,9 @@
     cancelled = true;
     window.__frogbotRunning = false;
     document.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("resize", placeMarks);
+    readMarks.clear(); // their elements are data-frogbot ones: remove() takes them away
+    markedAnchors.clear();
     Highlight.clearAll();
     aiAbort.abort(); // stops the AI summary; its summarizer is destroyed either way
     Card.hide();
@@ -636,4 +785,5 @@
     // A genuine crash still logs (the only console output outside debug mode).
     if (!cancelled && error.name !== "AbortError") console.error("Frogbot:", error);
   });
-})();
+};
+window.FrogbotRun();

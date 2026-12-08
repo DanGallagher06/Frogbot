@@ -68,7 +68,10 @@
   // scrolls that jump. Reduced motion keeps its own instant movement either way.
   const QUICK = 6;
   const quick = () => window.__frogbotSpeed === "quick" && !reducedMotion();
-  const duration = (ms) => (reducedMotion() ? 1 : quick() ? Math.max(1, Math.round(ms / QUICK)) : ms);
+  // The mode's pace (shared/modes.js, set by main.js with setPace): how much faster than the full
+  // show it moves. Quick hop and reduced motion take precedence.
+  let pace = 1;
+  const duration = (ms) => (reducedMotion() ? 1 : quick() ? Math.max(1, Math.round(ms / QUICK)) : Math.max(1, Math.round(ms / pace)));
   const scrollBehavior = () => (reducedMotion() || quick() ? "auto" : "smooth");
 
   function cancelledError() {
@@ -138,7 +141,7 @@
           window.scrollY !== startY ||
           Math.abs(window.scrollY - targetY) < 2 ||
           now - start >= SCROLL_START_GRACE_MS; // the page may refuse to scroll
-        const settled = started && now - lastChange >= (quick() ? SCROLL_SETTLE_MS / QUICK : SCROLL_SETTLE_MS);
+        const settled = started && now - lastChange >= (quick() ? SCROLL_SETTLE_MS / QUICK : SCROLL_SETTLE_MS / pace);
         if (settled || now - start >= SCROLL_MAX_MS || gen !== generation) {
           resolve();
         } else {
@@ -387,6 +390,16 @@
       const x = state.x - bubble.offsetWidth / 2;
       bubble.style.translate = `${x}px ${state.y + FROG_SIZE / 2 + 10}px`;
       return bubble;
+    },
+
+    // The mode's pace: 1 for the full show, higher for brisker (Quick hop still wins).
+    setPace(value) {
+      pace = value > 0 ? value : 1;
+    },
+
+    // Where the frog is (its centre: document coordinates, or viewport ones once fixed).
+    position() {
+      return { x: state.x, y: state.y, fixed: state.fixed };
     },
 
     // Where hopTo() would land next to an element (centre point, document coordinates).

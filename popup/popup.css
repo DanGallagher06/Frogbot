@@ -10,6 +10,8 @@
   --line: #dfe8e0;
   --link: #1f6e37;
   --warn: #8a3b12;
+  --hover: #e6f0e8;
+  --focus: #1f6b4a;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -22,7 +24,10 @@
     --line: #33403a;
     --link: #6fd08f;
     --warn: #ffb08a;
+    --hover: #26302b;
+    --focus: #6cc595;
   }
+  .modes .mode { border-color: #4fae7f; }
 }
 
 body {
@@ -63,6 +68,28 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 button:disabled { opacity: 0.6; cursor: default; }
 
 .hint { margin: 6px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
+
+/* The mode switcher (step 25): a radio group; the selected mode filled in the deep green. */
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 6px; }
+.modes .mode {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  padding: 7px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+.modes .mode svg { flex: none; width: 18px; height: 18px; }
+.modes .mode:hover { background: var(--hover); }
+.modes .mode[aria-checked="true"] { border-color: var(--accent); background: var(--accent); color: #ffffff; }
+.modes .mode:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mode-desc { min-height: 2.7em; margin: 6px 2px 10px; color: var(--muted); font-size: 12px; line-height: 1.35; }
 kbd {
   padding: 0 5px;
   border: 1px solid var(--line);

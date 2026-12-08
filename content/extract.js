@@ -1038,5 +1038,103 @@
     return `${year}-${String(index + 1).padStart(2, "0")}-${String(date).padStart(2, "0")}`;
   }
 
-  window.FrogbotExtract = { findMainContainer, getBlocks, buildUnits, rangesFor, pageInfo };
+
+  // ---- What kind of page this is (step 25) ----
+
+  // Column headers of a quote board, and the labels of a quote page's price statistics.
+  const QUOTE_HEADER = /^(?:symbol|ticker|name|last(?: price)?|price|chg|change|% ?chg|% ?change|change ?%|volume|vol|mkt cap|market cap|open|high|low|prev(?:ious)? close|bid|ask|52[- ]?(?:wk|week)(?: range| high| low)?|day'?s range|avg\.? vol(?:ume)?)$/i;
+  const PRICE_STAT = /\b(?:previous close|prev\. close|day'?s range|52[- ]week range|52[- ]wk range|market cap|avg\.? volume|average volume|bid|ask|p\/e ratio|pe ratio \(ttm\)|eps \(ttm\)|beta|dividend (?:&|and) yield|1y target est)\b/gi;
+  // A company announcing its own results, production or deliveries.
+  const RESULTS_HEADLINE = /\b(?:reports?|announces?|posts?|delivers?)\b[^.]{0,80}\b(?:results|quarter|half|year|earnings|production|deliveries|revenue)\b|\b(?:(?:first|second|third|fourth)[- ]quarter|q[1-4]|full[- ]year|half[- ]year|interim|annual|fiscal(?: year)?)\b[^.]{0,40}\bresults\b|\bresults\b[^.]{0,30}\b(?:for|of)\b[^.]{0,30}\b(?:quarter|year|half)\b|\bproduction(?:,| and) deliveries\b/i;
+  const RELEASE_TEXT = /\bforward[- ]looking statements\b|\b(?:press|news) release\b|\binvestor relations\b|\bconference call\b|\bearnings (?:call|webcast)\b/i;
+  // A periodic report or similar long filing: a 10-K, 10-Q, 20-F or 40-F, a prospectus, an annual
+  // report. (An exhibit, such as an earnings release filed as Exhibit 99.1, is the document it is.)
+  const FILING_FORM = /\bform\s+(?:10-k|10-q|20-f|40-f|s-1|f-1)\b|\b(?:annual|quarterly) report (?:on form|pursuant to section)\b|\bfor the (?:fiscal )?(?:year|quarter(?:ly period)?) ended\b[^.]{0,60}\bcommission file number\b/i;
+  const FILING_TYPE = /^(?:10-k|10-q|20-f|40-f|10-kt|10-qt|s-1|f-1|424b\d|ars)(?:\/a)?\b/i;
+  const EXHIBIT_TYPE = /^ex-\d+/i;
+  const NEWS_TYPES = /^(?:newsarticle|reportagenewsarticle|analysisnewsarticle|liveblogposting|article|blogposting|opinionnewsarticle)$/i;
+
+  // "quote", "release", "news", "filing" or "other", from signals the page already gives: quote
+  // boards and price statistics, a company announcing its results, news metadata, and SEC filing
+  // structure. Returns { type, signals } (the signals for checks and the debug log).
+  // options: { blocks, info (pageInfo()), identity ({ company, ticker }) }; computed if missing.
+  function detectPageType(options = {}) {
+    const info = options.info || pageInfo();
+    const blocks = options.blocks || getBlocks(findMainContainer());
+    const identity = options.identity || {};
+    const host = (() => {
+      try {
+        return new URL(info.url || location.href).hostname;
+      } catch {
+        return "";
+      }
+    })();
+    const headline = collapse(`${info.headline || ""} ${info.title || ""}`);
+    const opening = blocks.slice(0, 12).map((b) => b.text).join(" ");
+    const allText = blocks.map((b) => b.text).join(" ");
+
+    // SEC filings: a periodic report or similar long document (its EDGAR document type, inline
+    // XBRL, or its cover page's wording). An exhibit on EDGAR (an earnings release filed as
+    // Exhibit 99.1) is judged as the document it is, usually a release.
+    const edgar = /(?:^|\.)sec\.gov$/i.test(host) || Boolean(document.querySelector("document > type, type + sequence"));
+    const typeNode = document.querySelector("document > type, type");
+    const docType = typeNode ? collapse((typeNode.firstChild && typeNode.firstChild.nodeValue) || "") : "";
+    const exhibit = EXHIBIT_TYPE.test(docType) || /\bexhibit\s+99(?:\.\d+)?\b/i.test(opening);
+    const xbrl = Boolean(document.querySelector("ix\\:nonfraction, ix\\:header, [contextref]"));
+    const cover = collapse(document.body ? document.body.textContent.slice(0, 6000) : "");
+    const filingWords = FILING_FORM.test(opening) || FILING_FORM.test(cover);
+    const filing = !exhibit && (FILING_TYPE.test(docType) || filingWords || (xbrl && edgar));
+
+    // Quote pages: quote boards (tables whose header row is mostly quote columns) and price stats.
+    let quoteTables = 0;
+    let quoteRows = 0;
+    for (const table of document.querySelectorAll("table")) {
+      const head = table.querySelector("thead tr") || table.querySelector("tr");
+      if (!head) continue;
+      const cells = [...head.children].map((c) => collapse(c.textContent || ""));
+      const hits = cells.filter((c) => QUOTE_HEADER.test(c)).length;
+      if (hits >= 3 && hits >= cells.length / 2) {
+        quoteTables += 1;
+        quoteRows += table.querySelectorAll("tbody tr").length || table.querySelectorAll("tr").length - 1;
+      }
+    }
+    const priceStats = new Set((allText.match(PRICE_STAT) || []).map((m) => m.toLowerCase())).size;
+    const proseWords = blocks.filter((b) => b.type === "paragraph").reduce((n, b) => n + b.text.split(/\s+/).length, 0);
+
+    // News: article metadata.
+    const types = [];
+    const walk = (o) => {
+      if (!o || typeof o !== "object") return;
+      if (Array.isArray(o)) return o.forEach(walk);
+      const t = o["@type"];
+      for (const x of Array.isArray(t) ? t : [t]) if (typeof x === "string") types.push(x);
+      if (o["@graph"]) walk(o["@graph"]);
+    };
+    (info.jsonld || []).forEach(walk);
+    const meta = info.meta || {};
+    const newsMeta = types.some((t) => NEWS_TYPES.test(t)) || /^article$/i.test(meta["og:type"] || "") || Boolean(meta["article:published_time"] || meta["article:section"]);
+    const byline = Boolean(meta.author || meta["article:author"] || document.querySelector("[rel='author'], .byline, [class*='byline' i], [itemprop='author']"));
+
+    // A company's own release: who it is, plus results wording in the headline or the opening.
+    const company = Boolean(identity.company || identity.ticker);
+    const resultsHeadline = RESULTS_HEADLINE.test(headline);
+    const resultsOpening = RESULTS_HEADLINE.test(opening);
+    const releaseText = RELEASE_TEXT.test(allText) || /investor relations|\bir\b/i.test(info.title || "");
+    // An investor-relations results page ("Recent Results | SAP Investor Relations").
+    const irResults = /investor relations/i.test(info.title || "") && /\bresults\b/i.test(headline);
+    const article = Boolean(document.querySelector("article"));
+
+    const signals = { edgar, docType, exhibit, xbrl, filingWords, quoteTables, quoteRows, priceStats, proseWords, newsMeta, byline, company, resultsHeadline, resultsOpening, releaseText, irResults, article, wiki: Boolean(info.wiki) };
+    let type = "other";
+    if (info.wiki) type = "other";
+    else if (filing) type = "filing";
+    else if ((quoteTables >= 2 && quoteRows >= 2 * Math.max(1, proseWords / 100)) || (priceStats >= 4 && proseWords < 400)) type = "quote";
+    // A company's own results (its name or ticker with results wording, or a results headline on a
+    // page with no news metadata), not a news story about them.
+    else if (irResults || ((company && (resultsHeadline || (resultsOpening && releaseText))) || (resultsHeadline && !newsMeta && !byline)) && !(newsMeta && !releaseText)) type = "release";
+    else if (newsMeta || byline || article || proseWords >= 150) type = "news";
+    return { type, signals };
+  }
+
+  window.FrogbotExtract = { findMainContainer, getBlocks, buildUnits, rangesFor, pageInfo, detectPageType };
 })();

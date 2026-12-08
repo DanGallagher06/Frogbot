@@ -32,7 +32,9 @@ LOCAL = ROOT / "test-pages" / "local"
 SCREENS = LOCAL / "screens"  # gitignored, for screenshots worth reviewing by eye
 SCRIPTS = ("frog", "highlight", "extract", "score", "facts", "summary", "ai-summary", "xlsx", "expanded", "card", "main")  # popup.js's order
 CSS = (ROOT / "content" / "frogbot.css").read_text(encoding="utf-8")
-JS = "\n".join((ROOT / "content" / f"{name}.js").read_text(encoding="utf-8") for name in SCRIPTS)
+# The mode definitions first, as shared/release.js injects them (step 25).
+MODES_JS = (ROOT / "shared" / "modes.js").read_text(encoding="utf-8")
+JS = MODES_JS + "\n" + "\n".join((ROOT / "content" / f"{name}.js").read_text(encoding="utf-8") for name in SCRIPTS)
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 Edg/141.0.0.0"
 os.environ.setdefault("SE_AVOID_STATS", "true")  # no Selenium Manager usage stats
 SKIP_LIVE = "--skip-live" in sys.argv or bool(os.environ.get("FROGBOT_SKIP_LIVE"))

@@ -890,10 +890,15 @@
   // loses WEIGHTS.duplicate, and one whose topic is already covered loses WEIGHTS.topicCovered
   // for selection; either way it goes back in the queue to compete at the lower score.
   // Spread limits per block and per table; the result is in page order (the frog only hops down).
+  // options.maxTargets, wordsPerTarget and maxRowsPerTable come from the mode (shared/modes.js);
+  // the defaults are Reader's.
   function pickTargets(units, options = {}) {
     const totalWords = options.totalWords ?? units.reduce((sum, u) => sum + (u.words || 0), 0);
+    const maxTargets = options.maxTargets ?? MAX_TARGETS;
+    const wordsPerTarget = options.wordsPerTarget ?? WORDS_PER_TARGET;
+    const maxRowsPerTable = options.maxRowsPerTable ?? MAX_ROWS_PER_TABLE;
     const passing = units.filter((u) => u.score >= MIN_SCORE);
-    let wanted = Math.min(MAX_TARGETS, Math.max(MIN_TARGETS, Math.round(totalWords / WORDS_PER_TARGET)));
+    let wanted = Math.min(maxTargets, Math.max(MIN_TARGETS, Math.round(totalWords / wordsPerTarget)));
     if (passing.length >= MIN_TARGETS_WHEN_RICH) wanted = Math.max(wanted, MIN_TARGETS_WHEN_RICH);
     const ranked = passing.sort((a, b) => rankOrder(a, b));
 
@@ -921,7 +926,7 @@
       const entry = queue.shift();
       const { unit } = entry;
       if ((perBlock.get(unit.group) || 0) >= MAX_PER_BLOCK) continue;
-      if (unit.table != null && (perTable.get(unit.table) || 0) >= MAX_ROWS_PER_TABLE) continue;
+      if (unit.table != null && (perTable.get(unit.table) || 0) >= maxRowsPerTable) continue;
       const figures = keyFigures(unit.numbers || []);
       const main = mainFigure(figures);
       if (!entry.penalised && main && seen.some((f) => sameFigure(main, f))) {
@@ -993,11 +998,13 @@
   // The units the frog doesn't hop to but whose figures are listed (step 23): every other unit
   // scoring at least WEIGHTS.listingScore, apart from reconciliation rows. Units in the opening
   // highlights (list items before the first table) are marked _highlight: their segment growth
-  // can reach the card. blocks: the extracted blocks the units came from.
-  function listedUnits(units, chosen, blocks = []) {
+  // can reach the card. blocks: the extracted blocks the units came from. options.listingScore:
+  // the mode's threshold (default WEIGHTS.listingScore).
+  function listedUnits(units, chosen, blocks = [], options = {}) {
     const picked = new Set(chosen);
     const firstTable = blocks.findIndex((b) => b.type === "table");
-    const listed = units.filter((u) => !picked.has(u) && !u.tableReconciliation && (u.score ?? 0) >= WEIGHTS.listingScore);
+    const threshold = options.listingScore ?? WEIGHTS.listingScore;
+    const listed = units.filter((u) => !picked.has(u) && !u.tableReconciliation && (u.score ?? 0) >= threshold);
     for (const u of listed) {
       const b = u.blockIndexes ? u.blockIndexes[0] : -1;
       if (blocks[b] && blocks[b].type === "list" && (firstTable < 0 || b < firstTable)) u._highlight = true;

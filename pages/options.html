@@ -12,6 +12,14 @@
     .option-note { margin: 0 0 0 28px; font-size: 14px; }
     .foot { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 20px 2px 0; font-size: 14px; }
     .foot .version { margin-left: auto; }
+    .select-row { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; font-weight: 600; }
+    .select-row select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: inherit; font: inherit; font-weight: 400; }
+    .select-row select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .sites { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0 28px; font-size: 14px; }
+    .sites button { padding: 4px 10px; border: 1px solid var(--accent-dark); border-radius: 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+    .sites button:hover { background: rgba(31, 107, 74, 0.1); }
+    .sites button:disabled { opacity: 0.55; cursor: default; }
+    .sites button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   </style>
 </head>
 <body>
@@ -27,6 +35,36 @@
       <p id="shortcut-text">Release the frog with <kbd class="shortcut">Alt+Shift+F</kbd>.</p>
       <p class="muted">To change it, open your browser's extensions page, then "Keyboard
         shortcuts". <a id="shortcuts-link" href="#">Open keyboard shortcuts</a></p>
+    </section>
+
+    <section class="section" aria-labelledby="modes-heading">
+      <h2 id="modes-heading">Modes</h2>
+      <label class="select-row" for="default-mode">
+        Default mode
+        <select id="default-mode"></select>
+      </label>
+      <p class="option-note muted" id="default-mode-note" style="margin-left: 0">Frogbot starts in this mode. Picking a
+        mode in the toolbar menu or on the card changes it until you pick again.</p>
+
+      <label class="option">
+        <input id="mode-per-site" type="checkbox">
+        Remember mode per site
+      </label>
+      <p class="option-note muted">Each site keeps the mode you last picked there; other sites use the
+        default mode. Only the site's name (like example.com) and the mode are stored, on this
+        computer, for up to 200 sites. They're never sent anywhere.</p>
+      <div class="sites">
+        <span id="sites-count" class="muted">No sites remembered.</span>
+        <button id="clear-sites" type="button">Clear remembered sites</button>
+        <span id="sites-status" class="muted" aria-live="polite"></span>
+      </div>
+
+      <label class="option">
+        <input id="suggest-modes" type="checkbox">
+        Suggest a better mode
+      </label>
+      <p class="option-note muted">When a page suits another mode better (a quote page, say), the
+        card offers to switch. It never switches by itself.</p>
     </section>
 
     <section class="section" aria-labelledby="developer-heading">
@@ -46,6 +84,7 @@
       <span class="muted version"></span>
     </nav>
   </main>
+  <script src="../shared/modes.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

@@ -381,7 +381,8 @@ def popup_setting():
     text = (ROOT / "popup" / "popup.html").read_text(encoding="utf-8")
     report("popup: a 'Frog speed' setting with Full show and Quick hop", 'id="speed"' in text and ">Full show<" in text and ">Quick hop<" in text)
     release_js = (ROOT / "shared" / "release.js").read_text(encoding="utf-8")
-    report("release: speed is a stored setting (full by default) passed to the page", 'speed: "full"' in release_js and "window.__frogbotSpeed = frogSpeed" in release_js)
+    report("release: speed is a stored setting (full by default) passed to the page",
+           'speed: "full"' in release_js and "__frogbotSpeed: s.speed" in release_js and "Object.assign(window, set)" in release_js)
     privacy = (ROOT / "site" / "privacy.html").read_text(encoding="utf-8")
     report("privacy policy lists the Frog speed setting", "Frog speed" in privacy)
 

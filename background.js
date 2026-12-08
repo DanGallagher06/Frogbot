@@ -1,7 +1,7 @@
 // Frogbot's service worker. It does two things only: opens the welcome page when Frogbot is
 // first installed, and runs the "release the frog" keyboard shortcut. Nothing else runs in the
 // background.
-importScripts("shared/release.js");
+importScripts("shared/modes.js", "shared/release.js");
 
 const WELCOME = "pages/welcome.html";
 

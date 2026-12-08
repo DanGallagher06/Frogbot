@@ -5,6 +5,68 @@ const shortcutHint = document.getElementById("shortcut");
 const message = document.getElementById("message");
 
 const ISSUES = "https://github.com/DanGallagher06/Frogbot/issues/new";
+const Modes = globalThis.FrogbotModes;
+
+// ---- The mode switcher (step 25) ----
+
+// A radio group of the modes: click one, or move with the arrow keys (which select, as radios
+// do). The choice is remembered (chrome.storage.local "mode", and for this site with per-site
+// memory on); Release the frog and the keyboard shortcut both use it.
+const modeGroup = document.getElementById("modes");
+const modeDesc = document.getElementById("mode-desc");
+let tabUrl = "";
+let selectedMode = null;
+
+function renderModes(selected) {
+  selectedMode = selected;
+  modeGroup.replaceChildren();
+  for (const mode of Modes.list()) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "mode";
+    button.dataset.mode = mode.id;
+    button.setAttribute("role", "radio");
+    button.setAttribute("aria-checked", String(mode.id === selected));
+    button.tabIndex = mode.id === selected ? 0 : -1;
+    button.innerHTML = mode.icon; // Frogbot's own artwork (shared/modes.js)
+    button.append(mode.name);
+    button.addEventListener("click", () => selectMode(mode.id, false));
+    modeGroup.appendChild(button);
+  }
+  modeDesc.textContent = Modes.get(selected).description;
+}
+
+function selectMode(id, focus) {
+  renderModes(id);
+  if (focus) modeGroup.querySelector(`[data-mode="${id}"]`).focus();
+  Modes.choose(id, tabUrl);
+}
+
+modeGroup.addEventListener("keydown", (event) => {
+  const ids = Modes.list().map((m) => m.id);
+  const current = ids.indexOf(event.target.dataset.mode);
+  if (current < 0) return;
+  let next = null;
+  if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (current + 1) % ids.length;
+  else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (current - 1 + ids.length) % ids.length;
+  else if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = ids.length - 1;
+  if (next === null) return;
+  event.preventDefault();
+  selectMode(ids[next], true);
+});
+
+// The mode for this tab: per-site memory, the remembered mode or the default mode.
+(async () => {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    tabUrl = (tab && tab.url) || "";
+  } catch {
+    tabUrl = "";
+  }
+  const settings = await chrome.storage.local.get(Modes.SETTINGS);
+  renderModes(Modes.resolve(settings, tabUrl));
+})();
 
 function showMessage(text) {
   message.textContent = text;
@@ -90,7 +152,8 @@ document.getElementById("report").addEventListener("click", (event) => {
 releaseButton.addEventListener("click", async () => {
   releaseButton.disabled = true;
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const { ok, reason } = tab && tab.id !== undefined ? await FrogbotRelease.release(tab.id) : { ok: false };
+  // The mode shown here (it's also stored, but the release shouldn't wait on that).
+  const { ok, reason } = tab && tab.id !== undefined ? await FrogbotRelease.release(tab.id, selectedMode) : { ok: false };
   if (ok) {
     window.close();
     return;

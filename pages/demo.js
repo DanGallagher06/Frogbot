@@ -4,7 +4,7 @@
 // normal one (frog, highlights, card, summary, exports). The popup's button and the keyboard
 // shortcut ask this page to do the same.
 (() => {
-  const { FILES, settings } = globalThis.FrogbotRelease;
+  const { FILES, flags } = globalThis.FrogbotRelease;
   const button = document.getElementById("demo-release");
   const hint = document.querySelector(".demo-hint");
 
@@ -26,11 +26,9 @@
     });
   }
 
-  async function release() {
-    const { debug, useAI, speed } = await settings();
-    window.__frogbotDebug = debug;
-    window.__frogbotUseAI = useAI;
-    window.__frogbotSpeed = speed;
+  // mode: a mode's id for this run (the popup's), else the remembered one.
+  async function release(mode = null) {
+    Object.assign(window, await flags(location.href, mode));
     for (const file of FILES) await run(file);
   }
 
@@ -43,7 +41,7 @@
   chrome.tabs.getCurrent((tab) => {
     chrome.runtime.onMessage.addListener((message, sender, reply) => {
       if (!message || message.type !== "frogbot-release" || !tab || message.tabId !== tab.id) return false;
-      release().then(
+      release(message.mode).then(
         () => reply({ ok: true }),
         () => reply({ ok: false })
       );

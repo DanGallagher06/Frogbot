@@ -84,7 +84,7 @@ def main():
 
     # The scripts and stylesheet release.js injects.
     release = (ROOT / "shared" / "release.js").read_text(encoding="utf-8")
-    injected = set(re.findall(r'"(content/[\w.-]+\.(?:js|css))"', release))
+    injected = set(re.findall(r'"((?:content|shared)/[\w.-]+\.(?:js|css))"', release))
 
     # Assets: only those something loads (the manifest, or a packaged page or stylesheet).
     needed = manifest_paths(manifest) | injected

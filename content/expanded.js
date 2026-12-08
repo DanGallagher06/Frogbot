@@ -90,6 +90,7 @@
     .phead .icon svg { display: block; width: 26px; height: 26px; }
     .ptitles { flex: 1; min-width: 0; }
     .ptitle { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ptitle.who { display: flex; }
     .ppage { margin: 2px 0 0; font-size: 12.5px; opacity: 0.92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pmeta { margin: 2px 0 0; font-size: 12px; opacity: 0.85; }
     .pcoverage { margin: 1px 0 0; font-size: 12px; opacity: 0.85; }
@@ -571,7 +572,9 @@
     icon.innerHTML = kit.FACE_SVG;
     const titles = el("div", "ptitles");
     const page = options.page || {};
-    titles.appendChild(el("h2", "ptitle", kit.companyText(page) || "Frogbot"));
+    // The company (its name shrinks, never its ticker), or "Frogbot".
+    if (kit.companyText(page)) titles.appendChild(kit.companyNode(page, "h2", "ptitle"));
+    else titles.appendChild(el("h2", "ptitle", "Frogbot"));
     const pageTitle = page.title || document.title || "";
     if (pageTitle) {
       const p = titles.appendChild(el("p", "ppage", pageTitle));
@@ -594,11 +597,17 @@
     close.title = "Close Frogbot";
     close.setAttribute("aria-label", "Close");
     close.addEventListener("click", () => kit.close());
+    // The mode label ("Analyst ▾") and its menu (step 25).
+    const picker = kit.modePicker ? kit.modePicker() : null;
+    if (picker) titles.appendChild(el("div", "subline")).appendChild(picker.button);
     head.append(icon, titles, collapse, close);
     root.appendChild(head);
+    if (picker) root.appendChild(picker.menu);
 
     const body = el("div", "pbody");
     root.appendChild(body);
+    const suggest = kit.suggestionLine ? kit.suggestionLine() : null;
+    if (suggest) body.appendChild(suggest);
 
     // ---- 2. Summary (shared with the card: AI updates reach both) ----
     if (options.summary && options.summary.sentences && options.summary.sentences.length) {
@@ -667,13 +676,18 @@
     }
 
     // ---- 4. All figures ----
-    const groups = Facts.viewGroups(facts);
+    // The mode's sections (all of them unless it names some, in its order).
+    const wanted = options.mode && options.mode.catch && options.mode.catch.groups;
+    const viewGroups = Facts.viewGroups(facts);
+    const groups = wanted ? wanted.map((key) => viewGroups.find((g) => g.key === key)).filter(Boolean) : viewGroups;
     const all = groups.flatMap((g) => g.facts);
     // Numbers no fact caught, as rows of their own (named by the words before them), shown with
     // "Show all numbers" in a last section grouped by type.
     const others = (coverage ? coverage.others : []).map((entry, i) => otherRow(entry, i));
     if (others.length) groups.push({ key: "other", title: "Other numbers on this page", facts: others });
-    const state = { query: "", gaap: null, change: false, hideLow: false, sort: "page", showAll: false };
+    // "Show all numbers" starts on in modes that want every number (Analyst).
+    const showAllFirst = Boolean(options.mode && options.mode.result && options.mode.result.showAllNumbers);
+    const state = { query: "", gaap: null, change: false, hideLow: false, sort: "page", showAll: showAllFirst };
     let tools = null;
     let resetFilters = () => {};
     if (all.length) {
@@ -974,6 +988,10 @@
     ];
     if (options.summary && options.summary.sentences && options.summary.sentences.length) items.push(["copy-summary", "Copy summary", () => kit.actions.copySummary()]);
     items.push(["copy-notes", "Copy as notes", () => kit.actions.copyNotes()], ["pdf", "Save as PDF", () => kit.actions.savePdf()]);
+    // The mode's favourite export first (Analyst: Copy as notes).
+    const first = options.mode && options.mode.result && options.mode.result.exportFirst;
+    const at = first ? items.findIndex(([key]) => key === first) : -1;
+    if (at > 0) items.unshift(...items.splice(at, 1));
     for (const [key, text, run] of items) {
       const li = el("li");
       li.setAttribute("role", "none");

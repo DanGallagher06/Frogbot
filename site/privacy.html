@@ -21,11 +21,12 @@
 
   <main class="wrap policy">
     <h1>Privacy policy</h1>
-    <p class="muted">Last updated: <time datetime="2026-12-05">5 December 2026</time> · applies to Frogbot 1.0.0 and later</p>
+    <p class="muted">Last updated: <time datetime="2026-12-07">7 December 2026</time> · applies to Frogbot 1.0.0 and later</p>
 
     <p class="callout"><strong>In short:</strong> Frogbot collects no personal data and no browsing
-      data. It doesn't send anything anywhere. The only thing it stores is its own settings, and
-      those stay in your browser.</p>
+      data. It doesn't send anything anywhere. The only thing it stores is its own settings (and,
+      only if you turn it on, the names of sites you picked a mode on), and those stay in your
+      browser.</p>
 
     <h2>What Frogbot is</h2>
     <p>Frogbot is a browser extension for Google Chrome and Microsoft Edge. When you ask it to, it
@@ -46,6 +47,9 @@
       <table>
         <thead><tr><th>Setting</th><th>What it remembers</th></tr></thead>
         <tbody>
+          <tr><td>Mode</td><td>The mode you last picked (Reader or Analyst), and the default mode set on the options page.</td></tr>
+          <tr><td>Remember mode per site</td><td>Off unless you turn it on. When it's on, the name of each site you pick a mode on (like <code>example.com</code>, not the page's address) and that mode, for up to 200 sites. <strong>Clear remembered sites</strong> on the options page deletes them.</td></tr>
+          <tr><td>Suggest a better mode</td><td>Whether the card may suggest a mode that suits the page better (on or off).</td></tr>
           <tr><td>Frog speed</td><td>Whether the frog does the full show or a quick hop.</td></tr>
           <tr><td>Use on-device AI</td><td>Whether the summary may use your browser's built-in AI model (on or off).</td></tr>
           <tr><td>Summary open</td><td>Whether you last left the card's summary open or closed.</td></tr>
@@ -55,7 +59,9 @@
         </tbody>
       </table>
     </div>
-    <p>No page content, figures, addresses or browsing history are stored.</p>
+    <p>No page content, figures, page addresses or browsing history are stored. The per-site
+      memory keeps only site names, on this computer, is off by default, and is never sent
+      anywhere.</p>
 
     <h2>What Frogbot sends</h2>
     <p>Nothing. Frogbot makes no network requests: it has no server, no analytics, no tracking,

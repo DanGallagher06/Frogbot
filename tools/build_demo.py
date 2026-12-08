@@ -32,7 +32,8 @@ BAR = """  <aside class="demo-bar" aria-label="Frogbot demo">
     <span class="demo-hint" hidden>or press <kbd class="shortcut"></kbd></span>
   </aside>
 """
-SCRIPTS = """  <script src="../shared/release.js"></script>
+SCRIPTS = """  <script src="../shared/modes.js"></script>
+  <script src="../shared/release.js"></script>
   <script src="demo.js"></script>
 """
 

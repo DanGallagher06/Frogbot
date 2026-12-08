@@ -22,6 +22,9 @@ A frog that hops through financial articles and catches the numbers that matter.
 - **Shows everything in one place**: the card's expand icon (or "See everything", or E) opens
   the expanded view, a panel docked to the right with the summary, key figure tiles and every
   figure grouped into sections, each with its source sentence, plus search, filters and sorting.
+- **Works the way you do**: pick a mode in the toolbar menu. **Reader** (the default) gives the
+  headline figures and a quick summary; **Analyst** catches every figure on the page, ticks each
+  block it read in the margin and opens straight into the expanded view.
 - **Jumps back to the source**: click any row on the card, or any number in the summary, to
   scroll to that figure on the page. Copy the table into a spreadsheet, or download it as an
   Excel workbook (figures formatted as on the card) or a CSV in a stable, documented format
@@ -119,11 +122,13 @@ highlight; the page is restored exactly as it was.
 - **PDFs.** Frogbot can't read PDFs yet. On a PDF (an address ending in .pdf, or any page the
   browser shows as a PDF) the popup says "Frogbot can't read PDFs yet. Open the HTML version of
   the page if there is one." and the shortcut does nothing.
-- **Popup.** The frog-mark header, **Release the frog**, the shortcut, the **Use on-device AI**
-  switch with its availability note, **Help** and **Report a problem** links, and the version.
-- **Options page** ("Extension options" on the extensions page). The keyboard shortcut, and a
-  **Developer** section with **Show what Frogbot reads** (the debug view: block outlines and
-  console tables), which used to be in the popup. The stored setting is the same.
+- **Popup.** The frog-mark header, the **mode switcher** (see Modes below), **Release the frog**,
+  the shortcut, the **Use on-device AI** switch with its availability note, **Frog speed**,
+  **Help** and **Report a problem** links, and the version.
+- **Options page** ("Extension options" on the extensions page). The keyboard shortcut; a
+  **Modes** section (the default mode, **Remember mode per site**, **Clear remembered sites** and
+  **Suggest a better mode**); and a **Developer** section with **Show what Frogbot reads** (the
+  debug view: block outlines and console tables), which used to be in the popup.
 
 To run Frogbot on files saved to your computer (such as `test-pages/earnings-sample.html`),
 turn on **Allow access to file URLs** on Frogbot's details page.
@@ -252,6 +257,10 @@ Held-out accuracy: to be measured.
 
 ## Roadmap
 
+- **Step 25: modes.** The modes framework (`shared/modes.js`), the popup's switcher, switching
+  from the card and expanded view, page-type detection and suggestions (groundwork), the options
+  (default mode, per-site memory, suggestions) and Analyst mode. Trade Analysis comes next.
+
 - **Step 23: recall fixes.** Facts from every unit scoring at least `WEIGHTS.listingScore` (3), not
   only the frog's targets: listed in the expanded view and the exports, never on the card or in
   the summary (the targets and hops are unchanged). Segment and product figures ("Azure revenue",
@@ -322,8 +331,10 @@ Held-out accuracy: to be measured.
 ```
 manifest.json        MV3 manifest (activeTab, scripting and storage only)
 background.js        Service worker: the welcome page on first install, and the shortcut
+shared/modes.js      window.FrogbotModes: the modes (Reader, Analyst), resolving the mode for a
+                     page, per-site memory and suggestions
 shared/release.js    "Release the frog" on a tab: the files and order used by the popup, the
-                     shortcut and the demo page
+                     shortcut and the demo page, and the mode for the run
 popup/               The toolbar popup with the "Release the frog" button
 pages/               The welcome page, the options page and the built-in demo page
 content/main.js      Entry point injected on click: extracts, picks targets, runs the hops
@@ -447,6 +458,7 @@ python tests/browser/run_all.py --skip-live
 | `test_expanded.py` | The expanded view: opening (icon, link, E), collapsing, Escape order, ×, remembered view and width, resizing, the narrow full-window layout, tiles and rows jumping to their figures, sources, two-line rows, short periods, sections, filters, search, sort, the export menu and the Excel Overview sheet (opened in Excel), light and dark, reduced motion, exact restore; screenshots in `test-pages/local/screens/expanded/` |
 | `test_summary.py` | The summary on each page, its links, Copy summary, the remembered open/closed state |
 | `test_ai_summary.py` | The AI summary with a stand-in model: every availability state, the download button, checking, fallback, aborting, clean-up |
+| `test_modes.py` | Modes: page types on every test page, the demo and the saved copies (reported per page); Analyst's targets, catches without hopping, margin marks (layout unchanged, only scored blocks above 150, removed on Escape and on a rerun), the expanded view at the end, its exports and Escape/×, its pace, Quick hop and reduced motion; the header mode menu (keyboard, Escape, a full clean-up and rerun both ways); suggestions with a stand-in mode; in the installed extension, the popup's switcher (click, arrow keys, focus), the remembered mode, the shortcut using it, per-site memory on and off, clearing and the 200-site cap, and the options page; screenshots in `test-pages/local/screens/step25/` |
 | `test_extension.py` | The installed extension in Chrome for Testing: the welcome page (once on install, not on restart, update or reload), the demo's full run, the shortcut (a real key press), the popup, the options page; screenshots of each, light and dark |
 
 They use three kinds of page:
@@ -775,6 +787,55 @@ next time.
 - **Escape** closes the export menu, then goes back to the card; another Escape closes Frogbot.
   × closes everything. The panel shares the card's shadow root and clean-up, follows dark mode,
   and doesn't slide in with reduced motion.
+
+### Modes
+
+Frogbot behaves differently for different users through **modes** (step 25). Each mode is one
+definition in `shared/modes.js`, and every part that behaves differently reads it from there, so
+nothing checks a mode's name:
+
+| Part of the definition | Reader (default) | Analyst |
+| --- | --- | --- |
+| Description (popup) | "Headline figures and a quick summary." | "Every figure on the page, organised for research." |
+| `catch`: targets | up to 12, one per 100 words, 4 rows per table | up to 20, one per 60 words, 6 rows per table |
+| `catch`: listing threshold, sections | `WEIGHTS.listingScore` (3), all sections | the same |
+| `motion`: pace | 1 (the full show) | 2 (between Full show and Quick hop) |
+| `motion`: cluster | 0 (always hops) | 150px: a target in the same table or list, or within 150px of the last and in view, is caught with tongue flicks from where the frog sits |
+| `marks` | none | a check in the left margin by each block read (one per table row), muted green, absolutely positioned; above 150 blocks only the blocks with scored figures |
+| `result` | the card (or the expanded view if that's how it was left) | the expanded view, with "Show all numbers" on and Copy as notes first in Export |
+
+Reader uses exactly the values Frogbot used before modes: the same picks, hops, card and
+snapshots. Trade Analysis, Filings and Economy come later; they aren't defined or shown until
+they're built, and plug in as new definitions.
+
+- **Switcher** (popup): a row of mode buttons above Release the frog (icon and name; the selected
+  one filled deep green, the others outlined), with the selected mode's description under it. It's
+  a radio group: the arrow keys (and Home, End) move between modes. The choice is stored as `mode`
+  in `chrome.storage.local`, and Release the frog, the keyboard shortcut and the demo page use it.
+- **Switching after a run**: the card's and the expanded view's headers show the mode ("Reader ▾").
+  Its menu lists the modes; picking one cleans up the run completely (frog, highlights, card,
+  marks) and runs again on the same page in that mode, which becomes the remembered one. Escape
+  closes the menu first; Escape and × otherwise work as before in every mode. The ticker is never
+  cut short: when the header runs out of room the company's name shortens first (with an
+  ellipsis), and then the label folds to the mode's icon and "▾", with the mode's name as its
+  tooltip and accessible label.
+- **Default mode, per-site memory** (options page): Frogbot starts in the default mode. With
+  **Remember mode per site** on (off by default), picking a mode on a site remembers it for that
+  site (its hostname only, `siteModes`, up to 200 sites, oldest dropped first) and other sites use
+  the default mode. **Clear remembered sites** empties the list. Nothing is sent anywhere.
+- **Page types and suggestions**: `FrogbotExtract.detectPageType()` says whether a page is a
+  `quote` page (quote boards and price statistics), a company's results `release` (its name or
+  ticker with results wording, or an investor-relations results page, including an earnings
+  release filed on EDGAR as an exhibit such as Exhibit 99.1), `news` (article metadata, a byline or
+  an article), a `filing` (a periodic report or similar long document: a 10-K, 10-Q, 20-F or 40-F,
+  a prospectus or an annual report, from its EDGAR document type, inline XBRL on EDGAR or its
+  cover wording) or `other` (Wikipedia, anything else). A mode lists the page types it suits
+  (`suggestFor`); when another mode suits the page, the card says so ("This looks like a quote
+  page. Switch to Trade Analysis?") with a one-click rerun. Only modes that exist are suggested,
+  so with Reader and Analyst nothing is suggested yet. It never switches by itself, and
+  **Suggest a better mode** on the options page turns it off.
+- **Exports**: the CSV (format v1) is unchanged. The Excel Overview's title block and Copy as
+  notes add a "Mode" line, and the PDF brief shows the mode under its title.
 
 ### Speed, coverage, notes and PDF
 

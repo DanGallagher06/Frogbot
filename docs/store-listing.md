@@ -90,6 +90,9 @@ PRIVATE BY DESIGN
 • It stores only its own settings, locally.
 • The optional AI summary uses the model built into your browser, which runs on your own computer.
 
+MODES
+Pick how Frogbot reads a page from its toolbar menu. Reader (the default) gives you the headline figures and a quick summary on a small card. Analyst catches every figure on the page, ticks each block it read in the margin, and opens straight into the expanded view, organised for research, with Copy as notes first. You can switch modes from the card at any time, and Frogbot can remember a mode for each site if you want it to.
+
 HOW TO USE IT
 1. Pin Frogbot to your toolbar.
 2. Open a finance article or an earnings release.
@@ -125,7 +128,7 @@ Frogbot finds the key financial figures in the article you're reading, highlight
 
 - **activeTab:** Reads the current tab, and only after the user clicks Frogbot or presses its shortcut, so it can find the figures in that article.
 - **scripting:** Adds the frog, the highlights and the card of figures to the tab the user asked Frogbot to read.
-- **storage:** Remembers Frogbot's own settings locally (the AI summary switch, the frog's speed, the summary's open or closed state, whether the expanded view was last used and its width, the developer view, and that the welcome page was shown).
+- **storage:** Remembers Frogbot's own settings locally (the mode, the default mode, the AI summary switch, the frog's speed, the summary's open or closed state, whether the expanded view was last used and its width, the developer view, mode suggestions, and that the welcome page was shown). With "Remember mode per site" turned on (it's off by default), it also keeps the names of sites where a mode was picked, on the user's computer only.
 
 No host permissions are requested.
 

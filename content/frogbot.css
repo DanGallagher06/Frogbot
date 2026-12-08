@@ -6,6 +6,7 @@
 .frogbot-frog,
 .frogbot-tongue,
 .frogbot-bubble,
+.frogbot-read-mark,
 .frogbot-debug-box {
   display: block !important;
   position: absolute !important;
@@ -129,6 +130,33 @@
 
 /* ---- Debug view ("Show what Frogbot reads") ---- */
 
+/* ---- Coverage marks (Analyst mode): a small check in the margin beside each block read ---- */
+
+/* Absolutely positioned on the document (never in the page's flow), so layout doesn't change. */
+.frogbot-read-mark {
+  z-index: 2147482980 !important;
+  width: 12px !important;
+  height: 12px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  padding: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  color: #4f9a74 !important; /* muted green */
+}
+.frogbot-read-mark svg {
+  display: block !important;
+  width: 12px !important;
+  height: 12px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  pointer-events: none !important;
+}
 .frogbot-debug-box {
   z-index: 2147482990 !important;
   padding: 0 !important;

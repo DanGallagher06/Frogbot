@@ -183,7 +183,7 @@ def opening_and_closing():
         s = d.execute_script(STATE)
         report("the card has an expand icon next to × and a 'See everything' link",
                bool(q(d, ".head .expand")) and q(d, ".head .expand").get_attribute("aria-label") == "See everything Frogbot caught" and bool(q(d, ".see-all"))
-               and d.execute_script(f"const b = [...{CARD}.querySelectorAll('.head button')].map(x => x.className); return b.join(',')") == "expand,close")
+               and d.execute_script(f"const b = [...{CARD}.querySelectorAll('.head button')].map(x => x.className); return b.join(',')") == "mode-pick,expand,close")
         click(d, ".head .expand")
         time.sleep(0.3)
         s = d.execute_script(STATE)

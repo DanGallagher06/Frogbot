@@ -49,6 +49,70 @@
     }
     .card.measuring { visibility: hidden; }
     .card.away { display: none; }
+    /* The mode label in the headers ("Reader ▾") and its menu (step 25); shared with the panel. */
+    .subline { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; min-width: 0; }
+    .subline .company { flex: 0 1 auto; min-width: 0; margin: 0; }
+    /* The company line: the name shrinks (with an ellipsis), the ticker never does. */
+    .who { display: flex; min-width: 0; white-space: nowrap; }
+    .who-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .who-ticker { flex: none; white-space: pre; }
+    .mode-pick { display: inline-flex; align-items: center; gap: 3px; }
+    .mode-pick-icon { display: none; }
+    .mode-pick-icon svg { display: block; width: 14px; height: 14px; }
+    .mode-pick.compact { padding: 0 5px; }
+    .mode-pick.compact .mode-pick-icon { display: block; }
+    .mode-pick.compact .mode-pick-name { display: none; }
+    .mode-pick {
+      flex: none;
+      margin: 0;
+      padding: 0 7px;
+      border: 1px solid rgba(255, 255, 255, 0.6);
+      border-radius: 999px;
+      background: transparent;
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 17px;
+      white-space: nowrap;
+    }
+    .mode-pick:hover, .mode-pick[aria-expanded="true"] { background: rgba(255, 255, 255, 0.16); }
+    .mode-pick:focus-visible { outline: 2px solid #ffffff; outline-offset: 1px; }
+    .mode-menu {
+      position: absolute;
+      z-index: 6;
+      width: 260px;
+      margin: 0;
+      padding: 4px;
+      list-style: none;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--fg);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    }
+    .mode-menu[hidden] { display: none; }
+    .mode-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      width: 100%;
+      padding: 7px 8px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+    }
+    .mode-item:hover { background: var(--row-hover); }
+    .mode-item:focus-visible { outline: 2px solid var(--accent-dark); outline-offset: -2px; background: var(--row-hover); }
+    .mode-icon { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--accent-dark); }
+    .mode-icon svg { display: block; width: 20px; height: 20px; }
+    .mode-name { display: block; font-size: 13px; font-weight: 650; }
+    .mode-desc { display: block; font-size: 12px; line-height: 1.35; color: var(--muted); }
+    .mode-item[aria-checked="true"] .mode-name::after { content: " ✓"; color: var(--accent-dark); }
+    /* A better mode for this page (only modes that exist are ever suggested). */
+    .suggest { margin: 8px 12px 2px; padding: 7px 10px; border-radius: 8px; background: var(--row-hover); color: var(--fg); font-size: 12px; line-height: 1.4; }
+    .suggest button { margin: 0; padding: 0; border: 0; background: transparent; color: var(--accent-dark); font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
     .head {
       display: flex;
       align-items: center;
@@ -62,7 +126,7 @@
     .icon svg { display: block; width: 24px; height: 24px; }
     .titles { flex: 1; min-width: 0; }
     .title { margin: 0; font-size: 14px; font-weight: 650; line-height: 1.3; }
-    .company { margin: 1px 0 0; font-size: 12px; line-height: 1.3; opacity: 0.9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .company { margin: 1px 0 0; font-size: 12px; line-height: 1.3; opacity: 0.9; }
     button {
       font: inherit;
       color: inherit;
@@ -534,6 +598,151 @@
 
   const summaryText = (summary) => summary.sentences.map((x) => x.text).join("\n") + "\n";
 
+  // ---- Modes (step 25) ----
+
+  // The open mode menu (one at a time), so Escape and outside clicks can close it.
+  let openPicker = null;
+
+  // The header's mode label ("Reader ▾") and its menu of modes; picking another one reruns
+  // Frogbot in it (options.onMode). null without options.mode, modes and onMode.
+  function modePicker(options) {
+    const { mode, modes, onMode } = options;
+    if (!mode || !modes || !onMode) return null;
+    // "Reader ▾", or (folded, when the header is short of room) the mode's icon and "▾".
+    const button = el("button", "mode-pick");
+    const icon = el("span", "mode-pick-icon");
+    icon.innerHTML = mode.icon; // Frogbot's own artwork (shared/modes.js)
+    button.append(icon, el("span", "mode-pick-name", mode.name), " ▾");
+    button.type = "button";
+    button.title = "Change mode";
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("aria-label", `Mode: ${mode.name}. Change mode`);
+    const menu = el("ul", "mode-menu");
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Modes");
+    menu.hidden = true;
+    const picker = {
+      button,
+      menu,
+      isOpen: () => !menu.hidden,
+      // Folded to the icon: the mode's name becomes its tooltip (the label says it too).
+      setCompact(on) {
+        button.classList.toggle("compact", on);
+        button.title = on ? mode.name : "Change mode";
+      },
+      open() {
+        // Under the label, inside the card or panel (whose box it's positioned in).
+        const holder = menu.parentNode;
+        const b = button.getBoundingClientRect();
+        const h = holder.getBoundingClientRect();
+        menu.style.top = `${Math.round(b.bottom - h.top + 4)}px`;
+        menu.style.left = `${Math.round(Math.max(6, Math.min(b.left - h.left, h.width - 266)))}px`;
+        menu.hidden = false;
+        button.setAttribute("aria-expanded", "true");
+        if (openPicker && openPicker !== picker) openPicker.close(false);
+        openPicker = picker;
+        (menu.querySelector('[aria-checked="true"]') || menu.querySelector("button")).focus();
+      },
+      close(focus = true) {
+        if (menu.hidden) return;
+        menu.hidden = true;
+        button.setAttribute("aria-expanded", "false");
+        if (openPicker === picker) openPicker = null;
+        if (focus) button.focus();
+      },
+    };
+    for (const m of modes) {
+      const li = el("li");
+      li.setAttribute("role", "none");
+      const item = el("button", "mode-item");
+      item.type = "button";
+      item.setAttribute("role", "menuitemradio");
+      item.setAttribute("aria-checked", String(m.id === mode.id));
+      item.dataset.mode = m.id;
+      const icon = el("span", "mode-icon");
+      icon.innerHTML = m.icon; // Frogbot's own artwork (shared/modes.js)
+      const text = el("span", "mode-text");
+      text.append(el("span", "mode-name", m.name), el("span", "mode-desc", m.description));
+      item.append(icon, text);
+      item.addEventListener("click", () => {
+        picker.close(m.id === mode.id);
+        if (m.id !== mode.id) onMode(m.id);
+      });
+      li.appendChild(item);
+      menu.appendChild(li);
+    }
+    button.addEventListener("click", () => (picker.isOpen() ? picker.close() : picker.open()));
+    menu.addEventListener("keydown", (event) => {
+      const items = [...menu.querySelectorAll("button")];
+      const i = items.indexOf(event.target);
+      if (event.key === "ArrowDown") items[(i + 1) % items.length].focus();
+      else if (event.key === "ArrowUp") items[(i - 1 + items.length) % items.length].focus();
+      else if (event.key === "Home") items[0].focus();
+      else if (event.key === "End") items[items.length - 1].focus();
+      else if (event.key === "Tab") picker.close(false);
+      else return;
+      if (event.key !== "Tab") event.preventDefault();
+    });
+    // A click anywhere else in the card or panel closes it.
+    queueMicrotask(() => {
+      const holder = button.closest(".card, .panel");
+      if (holder) holder.addEventListener("click", (event) => {
+        if (picker.isOpen() && !event.composedPath().some((n) => n === menu || n === button)) picker.close(false);
+      });
+    });
+    return picker;
+  }
+
+  // The company and ticker as an element: the name (which may shrink, with an ellipsis) and the
+  // ticker (which never does). Same text as companyText().
+  function companyNode(page, tag, className) {
+    const node = el(tag, `${className} who`);
+    if (!page || !(page.company || page.ticker)) return node;
+    if (page.company && page.ticker) {
+      node.append(el("span", "who-name", page.company), el("span", "who-ticker", ` (${page.ticker})`));
+      node.title = companyText(page);
+    } else node.appendChild(el("span", page.company ? "who-name" : "who-ticker", page.company || page.ticker));
+    return node;
+  }
+
+  // Keeps the header's line (company, ticker and mode label) fitting: the name shrinks first;
+  // once it's down to a few characters, the mode label folds to its icon and "▾".
+  const MIN_NAME = 56; // px of the company's name still worth showing
+  function fitHeader(line, picker) {
+    if (!picker || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      if (!line.isConnected) return;
+      const name = line.querySelector(".who-name");
+      picker.setCompact(false);
+      if (name && name.clientWidth < Math.min(name.scrollWidth, MIN_NAME)) picker.setCompact(true);
+    };
+    new ResizeObserver(fit).observe(line);
+  }
+
+  // "This looks like a quote page. Switch to Trade Analysis?" with a one-click rerun, when the
+  // run found a better mode for the page (options.suggestion). Never switches by itself.
+  function suggestionLine(options) {
+    const s = options.suggestion;
+    if (!s || !s.mode || !options.onMode) return null;
+    const line = el("p", "suggest");
+    const a = /^[aeiou]/i.test(s.typeName) ? "an" : "a";
+    line.append(`This looks like ${a} ${s.typeName} page. `);
+    const button = el("button", "switch-mode", `Switch to ${s.mode.name}?`);
+    button.type = "button";
+    button.dataset.mode = s.mode.id;
+    button.addEventListener("click", () => options.onMode(s.mode.id));
+    line.appendChild(button);
+    return line;
+  }
+
+  // The mode's name for the exports ("Mode: Reader"), or null when the card has no mode.
+  const modeName = () => (current && current.options.mode ? current.options.mode.name : null);
+
+  // Whether opening or closing the expanded view is remembered as the preferred view: only in
+  // modes that end on the card (Reader); Analyst always opens the expanded view.
+  const rememberView = () => !(current && current.options.mode && current.options.mode.result.view !== "card");
+
   function build(facts, options) {
     const { onClose, onJump, summary } = options;
     const hasSummary = Boolean(summary && summary.sentences && summary.sentences.length);
@@ -553,7 +762,14 @@
     const caught = facts.filter((f) => !f.listed).length;
     titles.appendChild(el("h2", "title", `Frogbot caught ${caught} figure${caught === 1 ? "" : "s"}`));
     const who = companyText(options.page);
-    if (who) titles.appendChild(el("p", "company", who));
+    const picker = modePicker(options);
+    if (picker) {
+      const line = el("div", "subline");
+      if (who) line.appendChild(companyNode(options.page, "p", "company"));
+      line.appendChild(picker.button);
+      titles.appendChild(line);
+      fitHeader(line, picker);
+    } else if (who) titles.appendChild(companyNode(options.page, "p", "company"));
     head.appendChild(titles);
     const expandButton = el("button", "expand");
     expandButton.type = "button";
@@ -568,8 +784,11 @@
     close.addEventListener("click", () => onClose && onClose());
     head.appendChild(close);
     root.appendChild(head);
+    if (picker) root.appendChild(picker.menu);
 
     const body = el("div", "body");
+    const suggest = suggestionLine(options);
+    if (suggest) body.appendChild(suggest);
     if (hasSummary) body.appendChild(summarySection(summary, facts, options));
     if (rows.length) {
       const table = el("table");
@@ -935,6 +1154,7 @@
     if (t.summary.length) out.push("Summary", ...t.summary.map((s) => `- ${s}`), "");
     if (t.key.length) out.push("Key figures", ...t.key.map((f) => `- ${t.line(f)}`), "");
     if (t.guidance.length) out.push("Guidance", ...t.guidance.map((f) => `- ${t.line(f)}`), "");
+    if (modeName()) out.push(`Mode: ${modeName()}`);
     out.push("Figures taken directly from this page via Frogbot");
     return out.join("\n") + "\n";
   }
@@ -948,6 +1168,7 @@
     if (t.summary.length) parts.push(`<p><b>Summary</b></p>${list(t.summary)}`);
     if (t.key.length) parts.push(`<p><b>Key figures</b></p>${list(t.key.map(t.line))}`);
     if (t.guidance.length) parts.push(`<p><b>Guidance</b></p>${list(t.guidance.map(t.line))}`);
+    if (modeName()) parts.push(`<p>Mode: ${esc(modeName())}</p>`);
     parts.push("<p><i>Figures taken directly from this page via Frogbot</i></p>");
     return `<div>${parts.join("")}</div>`;
   }
@@ -1013,7 +1234,9 @@
     const band = body.appendChild(h("header", "band"));
     const title = h("h1", null);
     title.append(markNode(doc, 22), doc.createTextNode(t.title));
-    band.append(title, h("p", "meta", t.meta.filter((m) => m !== location.href).join(" · ")));
+    band.appendChild(title);
+    if (modeName()) band.appendChild(h("p", "meta mode", `Mode: ${modeName()}`));
+    band.appendChild(h("p", "meta", t.meta.filter((m) => m !== location.href).join(" · ")));
     const coverage = t.options.coverage;
     if (coverage) band.appendChild(h("p", "meta", window.FrogbotFacts.coverageLine(coverage)));
     band.appendChild(h("p", "url", location.href));
@@ -1103,6 +1326,7 @@
     rows.push([[page && page.publishedDate ? `Published ${page.publishedDate}` : null, `Captured ${capturedAt.slice(0, 10)}`].filter(Boolean).join(" · ")]);
     const coverage = current && current.options.coverage;
     if (coverage) rows.push([window.FrogbotFacts.coverageLine(coverage)]);
+    if (modeName()) rows.push([`Mode: ${modeName()}`]);
     rows.push([]);
     if (summary && summary.sentences && summary.sentences.length) {
       rows.push([{ string: summary.kind === "ai" ? "AI summary (every number checked)" : "Summary (built from page figures)", bold: true }]);
@@ -1293,7 +1517,9 @@
       } else if (options.onJump) options.onJump(f, bestSource(f));
     };
     const kit = {
-      el, FACE_SVG, ARROW, DIRECTION_WORD, DOT, metricText, companyText,
+      el, FACE_SVG, ARROW, DIRECTION_WORD, DOT, metricText, companyText, companyNode,
+      modePicker: () => modePicker(options),
+      suggestionLine: () => suggestionLine(options),
       summarySection: (summary, all, opts) => summarySection(summary, all, opts),
       jump,
       collapse: () => window.FrogbotCard.collapse(),
@@ -1366,7 +1592,7 @@
     },
 
     // Opens the expanded view in place of the card, and remembers that choice.
-    async expand({ animate = true, focus = true, remember = true, section = null } = {}) {
+    async expand({ animate = true, focus = true, remember = rememberView(), section = null } = {}) {
       if (!card || expanded || !window.FrogbotExpanded) return;
       if (!panel) {
         const saved = await prefs;
@@ -1385,7 +1611,7 @@
     },
 
     // Back to the small card.
-    collapse({ focus = true, remember = true } = {}) {
+    collapse({ focus = true, remember = rememberView() } = {}) {
       if (!card || !expanded) return;
       expanded = false;
       panel.root.hidden = true;
@@ -1411,6 +1637,10 @@
     // Escape: closes the export menu, else collapses the expanded view. False when there was
     // nothing to do (then Escape closes Frogbot, as before).
     escape() {
+      if (openPicker) {
+        openPicker.close();
+        return true;
+      }
       if (!card || !expanded) return false;
       if (panel.escape()) return true;
       this.collapse();
@@ -1469,6 +1699,7 @@
         watch = null;
       }
       summaryViews = [];
+      openPicker = null;
       currentSummary = null;
       lastAI = null;
       panel = null;

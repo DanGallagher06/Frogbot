@@ -11,6 +11,8 @@
     <h1>Frogbot</h1>
   </header>
   <main class="main">
+    <div id="modes" class="modes" role="radiogroup" aria-label="Mode" aria-describedby="mode-desc"></div>
+    <p id="mode-desc" class="mode-desc"></p>
     <button id="release" type="button">Release the frog</button>
     <p id="shortcut" class="hint" hidden></p>
     <label class="option switch">
@@ -32,6 +34,7 @@
     <a id="report" href="#">Report a problem</a>
     <span id="version" class="version"></span>
   </footer>
+  <script src="../shared/modes.js"></script>
   <script src="../shared/release.js"></script>
   <script src="popup.js"></script>
 </body>
