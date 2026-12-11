@@ -614,7 +614,7 @@
     // "Reader ▾", or (folded, when the header is short of room) the mode's icon and "▾".
     const button = el("button", "mode-pick");
     const icon = el("span", "mode-pick-icon");
-    icon.innerHTML = mode.icon; // Frogbot's own artwork (shared/modes.js)
+    Frogbot.setArt(icon, mode.icon); // Frogbot's own artwork (shared/modes.js)
     button.append(icon, el("span", "mode-pick-name", mode.name), " ▾");
     button.type = "button";
     button.title = "Change mode";
@@ -664,7 +664,7 @@
       item.setAttribute("aria-checked", String(m.id === mode.id));
       item.dataset.mode = m.id;
       const icon = el("span", "mode-icon");
-      icon.innerHTML = m.icon; // Frogbot's own artwork (shared/modes.js)
+      Frogbot.setArt(icon, m.icon); // Frogbot's own artwork (shared/modes.js)
       const text = el("span", "mode-text");
       text.append(el("span", "mode-name", m.name), el("span", "mode-desc", m.description));
       item.append(icon, text);
@@ -758,7 +758,7 @@
     const head = el("div", "head");
     const icon = el("span", "icon");
     icon.setAttribute("aria-hidden", "true");
-    icon.innerHTML = FACE_SVG;
+    Frogbot.setArt(icon, FACE_SVG);
     head.appendChild(icon);
     const titles = el("div", "titles");
     // The figures the frog itself caught (listed ones are counted by the coverage line).
@@ -776,7 +776,7 @@
     head.appendChild(titles);
     const expandButton = el("button", "expand");
     expandButton.type = "button";
-    expandButton.innerHTML = EXPAND_SVG;
+    Frogbot.setArt(expandButton, EXPAND_SVG);
     expandButton.title = "See everything (E)";
     expandButton.setAttribute("aria-label", "See everything Frogbot caught");
     expandButton.addEventListener("click", () => window.FrogbotCard.expand());
@@ -1304,9 +1304,13 @@
     try {
       const win = frame.contentWindow;
       const doc = frame.contentDocument;
-      doc.open();
-      doc.write("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"></head><body></body></html>");
-      doc.close();
+      // The new frame's own empty document (html, head and body), filled in place: no HTML string is
+      // written, so pages that enforce Trusted Types (inherited by the frame) allow it.
+      if (!doc.body) doc.documentElement.appendChild(doc.createElement("body"));
+      doc.documentElement.lang = "en";
+      const charset = doc.createElement("meta");
+      charset.setAttribute("charset", "utf-8");
+      (doc.head || doc.documentElement).appendChild(charset);
       const sheet = new win.CSSStyleSheet();
       sheet.replaceSync(BRIEF_CSS);
       doc.adoptedStyleSheets = [sheet];

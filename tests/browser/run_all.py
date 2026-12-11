@@ -48,6 +48,7 @@ SUITES = [
     "test_extension.py",
     "test_modes.py",
     "test_trade.py",
+    "test_chart_ride.py",
 ]
 # Known issues (see "Known issues" in the README): BBC can switch to scrolling the article inside
 # a box after the frog appears, so these checks fail on some runs.

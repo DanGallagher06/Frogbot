@@ -261,6 +261,11 @@ Held-out accuracy: to be measured.
 
 ## Roadmap
 
+- **Step 27: the chart ride.** In Trade Analysis the frog rides the price chart's line: an SVG
+  chart's line, or a canvas chart's traced from its pixels, landing on its turning points, with
+  hops scaled to the swings, facing and tilt, a shadow, ripples coloured by rise and fall, and a
+  finish on the price; an arc when the line can't be found. Decoration only.
+
 - **Step 26: Trade Analysis mode.** Quote pages for stocks, ETFs and crypto: the stats read in
   any layout (tables, definition lists, tiles, "label value" lines), ranges as one fact with a low
   and a high, the price history table's figures calculated (each explained, with the rows used
@@ -475,7 +480,8 @@ python tests/browser/run_all.py --skip-live
 | `test_summary.py` | The summary on each page, its links, Copy summary, the remembered open/closed state |
 | `test_ai_summary.py` | The AI summary with a stand-in model: every availability state, the download button, checking, fallback, aborting, clean-up |
 | `test_modes.py` | Modes: page types on every test page, the demo and the saved copies (reported per page); Analyst's targets, catches without hopping, margin marks (layout unchanged, only scored blocks above 150, removed on Escape and on a rerun), the expanded view at the end, its exports and Escape/×, its pace, Quick hop and reduced motion; the header mode menu (keyboard, Escape, a full clean-up and rerun both ways); suggestions with a stand-in mode; in the installed extension, the popup's switcher (click, arrow keys, focus), the remembered mode, the shortcut using it, per-site memory on and off, clearing and the 200-site cap, and the options page; screenshots in `test-pages/local/screens/step25/` |
-| `test_trade.py` | Trade Analysis on `quote.html` and `crypto.html`: the stats read (the analyst target only in Valuation, never on the card, in context lines or given to the AI), price, change, quote and capture times, range bars, the key stats grid, every price history figure against values worked out in Python from the page's table, a figure's explanation and its highlighted rows, context lines, wording, Recapture, the CSV (v1 columns, "calculated"), the expanded view's sections, the chart hops (along an SVG line left to right, an arc on a canvas), Quick hop, reduced motion, suggestions both ways, the AI summary (a mock) losing advice wording and its own sums, exact restore; the saved real quote pages when present (Yahoo Finance quote, historical data and markets pages, Google Finance stock and ETF pages, CoinMarketCap), each checked against what the page shows, with what was found and missed reported; screenshots in `test-pages/local/screens/step26/` |
+| `test_chart_ride.py` | The chart ride (step 27) on `quote.html`'s SVG chart and its canvas variant: the price line chosen over grid lines, volume bars, the shaded area and the dashed previous-close line; landings on the line (within 3px) at its start, turning points and end (at most 12); the frog sitting on the line, facing right and tilted with the slope (up to 15 degrees); ripples (colour by rise, fall or flat; faded in about 400ms and removed); the shadow; the frog never taking clicks; the finish on the price; about 2 seconds (0.8 with Quick hop); reduced motion skipping it; the arc fallback for two equal lines, a blank canvas and an unreadable one; the card and the CSV identical with the SVG chart, the canvas chart and no chart; `crypto.html`'s canvas; exact restore; the saved corpus quote pages (traced or fallback, and how many landings, reported); GIFs of the ride and stills mid-hop in `test-pages/local/screens/step27/` |
+| `test_trade.py` | Trade Analysis on `quote.html` and `crypto.html`: on a page that enforces Trusted Types (Reader and Trade Analysis to their cards, the expanded view, Save as PDF); a quote built late (`quote.html?late=MS`: the wait for the price, giving up after 4 seconds, no wait without a ticker); the stats read (the analyst target only in Valuation, never on the card, in context lines or given to the AI), price, change, quote and capture times, range bars, the key stats grid, every price history figure against values worked out in Python from the page's table, a figure's explanation and its highlighted rows, context lines, wording, Recapture, the CSV (v1 columns, "calculated"), the expanded view's sections, the chart ride (along the line, left to right, on the SVG and the canvas charts; details in `test_chart_ride.py`), Quick hop, reduced motion, suggestions both ways, the AI summary (a mock) losing advice wording and its own sums, exact restore; the saved real quote pages when present (Yahoo Finance quote, historical data and markets pages, Google Finance stock and ETF pages, CoinMarketCap), each checked against what the page shows, with what was found and missed reported; screenshots in `test-pages/local/screens/step26/` |
 | `test_extension.py` | The installed extension in Chrome for Testing: the welcome page (once on install, not on restart, update or reload), the demo's full run, the shortcut (a real key press), the popup, the options page; screenshots of each, light and dark |
 
 They use three kinds of page:
@@ -553,9 +559,15 @@ the runner skips them, so it reports "No held-out cases yet" until real ones are
   strip of quote chips.
 - `test-pages/quote.html`: a fictional stock's quote page ("Pondweed Group, Inc.", PNDW) for
   Trade Analysis: the price and change, the quote time, stats in a table, a definition list, tiles
-  and "label value" lines (with a 1-year price target, shown only in Valuation), an SVG chart, a
-  30-row price history table (newest first, with a dividend line, Close and Adj Close), and a
-  news paragraph with market figures.
+  and "label value" lines (with a 1-year price target, shown only in Valuation), an SVG chart
+  (the closes as a line, with a shaded area, grid lines, volume bars, a dashed previous-close line
+  and axis labels for the chart ride to ignore), a 30-row price history table (newest first, with
+  a dividend line, Close and Adj Close), and a news paragraph with market figures. For the chart
+  ride, `?chart=canvas` swaps the SVG for the same chart drawn on a canvas (at twice the
+  resolution); `?chart=two` draws two equally strong lines, `?chart=blank` leaves the canvas
+  empty, `?chart=tainted` draws a local image on it (so it can't be read), and `?chart=none`
+  removes the chart. `?late=MS` builds the page's content MS milliseconds after loading, for Trade
+  Analysis's wait for the price.
 - `test-pages/crypto.html`: a fictional coin ("Padcoin", PAD): a percent-only change, a canvas
   chart, 24-hour figures, circulating supply, an all-time high with its date and a 14-row price
   history (oldest first, ISO dates, "$" prices and "$32.6B" volumes). Both are generated by
@@ -858,7 +870,8 @@ plug in as new definitions.
   site (its hostname only, `siteModes`, up to 200 sites, oldest dropped first) and other sites use
   the default mode. **Clear remembered sites** empties the list. Nothing is sent anywhere.
 - **Page types and suggestions**: `FrogbotExtract.detectPageType()` says whether a page is a
-  `quote` page (quote boards and price statistics), a company's results `release` (its name or
+  `quote` page (quote boards and price statistics, even with a few hundred words of commentary
+  beside them, as Google Finance's AI summary and news snippets), a company's results `release` (its name or
   ticker with results wording, or an investor-relations results page, including an earnings
   release filed on EDGAR as an exhibit such as Exhibit 99.1), `news` (article metadata, a byline or
   an article), a `filing` (a periodic report or similar long document: a 10-K, 10-Q, 20-F or 40-F,
@@ -895,7 +908,11 @@ nothing new.
   `data-change="down"`, a "negative" class). When the page's details don't name the quote, the
   card takes the ticker and name from the page's title or heading ("Meta Platforms, Inc. (META)",
   "META $649.34 (▼ 0.28%) Meta Platforms Inc", "Bitcoin price today, BTC to USD"). On a coin's
-  page, a plain "Low" and "High" are the 24-hour range.
+  page, a plain "Low" and "High" are the 24-hour range. Pages that draw their quote with their own
+  scripts after loading may not have a price yet when Frogbot is released: when the page's title or
+  heading names a ticker ("Meta Platforms Inc (META: NASDAQ)") but no price is shown, Trade
+  Analysis waits for one, up to 4 seconds, then reads whatever is there (a page that names no
+  ticker runs at once).
 - **Price history**: a table with Date, High, Low and Close columns (Open, Adj Close and Volume
   optional), in either order, gives the change over the period (with dates), the highest high
   and lowest low (with dates), the biggest daily rise and fall (with dates), the average daily
@@ -920,12 +937,36 @@ nothing new.
   an Export menu and **Recapture**, which reads the page again at once (no animation; never
   automatic). The expanded view groups the figures as Quote, Ranges, Valuation, Price history,
   Market figures in the text and Quotes.
-- **The frog**: lands on the chart and hops along its line from left to right (on an SVG chart,
-  points on its main line; on a canvas or other chart, a gentle arc across its top third; no
-  chart, no hops: it's decoration, nothing is read from the chart), then catches the price, the
-  day's range and the 52-week range with tongue flicks and the other stats in one more, works
-  down the price history table in a few quick flicks, and drops the trader card. Quick hop and
-  reduced motion apply, and Escape or a rerun put the page back exactly.
+- **The frog**: rides the price chart (below), then catches the price, the day's range and the
+  52-week range with tongue flicks and the other stats in one more, works down the price history
+  table in a few quick flicks, and drops the trader card. Quick hop and reduced motion apply, and
+  Escape or a rerun put the page back exactly.
+- **Strict pages**: some pages (live Google Finance among them) have a content security policy
+  that enforces Trusted Types, which refuses HTML set as a string. Frogbot never sets one: its
+  artwork (the frog, the card's and expanded view's icons) is built as SVG elements
+  (`Frogbot.setArt()`), and Save as PDF fills its print frame's own empty document.
+- **The chart ride** (step 27, `chartRide()` in `quote.js`, `Frogbot.ride()` in `frog.js`):
+  decoration only. Nothing read from the chart reaches a fact, the card, the context lines, a
+  summary or an export, and the line's shape is never used as data. The main chart is the largest
+  visible one. On an SVG chart the price line is the most prominent stroked line running left to
+  right across at least half the chart (pieces that carry on from one another, like a session's line
+  and the after-hours line, are joined); grid lines, axes and frames, volume bars, filled areas,
+  dashed reference lines, axis labels and hidden tooltips are ignored. On a canvas the line is
+  traced from the pixels, through a copy (the page's canvas is never touched): about 60 evenly
+  spaced columns are scanned for the line's colour, the colour that makes the best line (in most
+  columns, thin, moving smoothly from column to column, not flat like a grid line, not standing on a
+  baseline like volume bars). The frog lands on the line's start, its turning points (peaks and
+  dips; wiggles under 4% of the line's height are ignored) and its end, at most 12 landings (the
+  least prominent turning points go first). If the canvas can't be read (cross-origin), is blank,
+  has two equally strong lines, or the trace has gaps or jumps, or the chart isn't a line chart,
+  the frog rides a gentle arc across the chart's top third instead. Each hop's height and time
+  grow with its length (small quick hops on flat stretches, bigger leaps on big swings); on the
+  line the frog faces the way it's going and tilts with the slope (up to 15 degrees); a soft
+  shadow under it shrinks and fades in mid-air; each landing leaves a ring that fades in about
+  400ms (green after a rise, coral after a fall, grey when flat; always grey on the arc). The
+  ride takes about 2 seconds whatever the chart's width (0.8 with Quick hop); reduced motion skips
+  it. It finishes with a last hop off the end of the line onto the page's price and a tongue
+  flick. Nothing stays on the chart, and none of it takes the page's clicks.
 
 ### Speed, coverage, notes and PDF
 

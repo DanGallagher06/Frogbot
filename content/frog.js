@@ -25,6 +25,12 @@
   const SCROLL_SETTLE_MS = 100;
   const SCROLL_MAX_MS = 1500;
   const SCROLL_START_GRACE_MS = 600;
+  // The chart ride (Trade Analysis, step 27).
+  const RIDE_LIFT = 17; // the frog's centre above the line, so it sits on it
+  const RIDE_TILT = 15; // degrees, at most, with the slope
+  const RIPPLE_MS = 400;
+  const RIDE_STEPS = 10; // keyframes per hop, along its arc
+  const RIDE_FRAME_MS = 24; // a hop's start and finish take about this much more than its animation
 
   // Same artwork as assets/frog.svg, inlined so the legs can be animated with CSS
   // and no web_accessible_resources are needed. Faces down the page.
@@ -203,7 +209,56 @@
     checkAlive(gen);
   }
 
+  // The shortest turn from `from` to `to` (degrees), as an angle near `from`.
+  const nearestAngle = (from, to) => from + ((((to - from) % 360) + 540) % 360) - 180;
+
+  // A ring that spreads and fades where the frog lands on the chart: green after a rise, coral after
+  // a fall, grey when flat. Removed when it has faded (or with the frog).
+  function ripple(at, kind, ms) {
+    const ring = addFrogbotElement(`frogbot-ripple frogbot-ripple-${kind}`);
+    ring.style.translate = `${at.x}px ${at.y}px`;
+    animate(ring, [{ scale: 0.3, opacity: 0.9 }, { scale: 1.7, opacity: 0 }], { duration: ms, easing: "ease-out" })
+      .catch(() => {})
+      .finally(() => ring.remove());
+    return ring;
+  }
+
+  // Frogbot's own artwork (SVG markup in this extension's code, never the page's) as SVG elements,
+  // built node by node. Pages that enforce Trusted Types (require-trusted-types-for 'script', as
+  // Google Finance does) refuse any HTML string set with innerHTML, from content scripts too, so
+  // nothing in Frogbot sets one. Handles what the artwork uses: elements, attributes (in double
+  // quotes, with &amp; &lt; &gt; &quot;), comments; text between tags is ignored.
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const unescapeAttr = (v) => v.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  function buildArt(markup) {
+    const root = document.createDocumentFragment();
+    const stack = [root];
+    const tag = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w:-]*)((?:\s+[\w:-]+\s*=\s*"[^"]*")*)\s*(\/?)>/g;
+    let m;
+    while ((m = tag.exec(markup))) {
+      if (!m[2]) continue; // a comment
+      if (m[1]) {
+        if (stack.length > 1) stack.pop();
+        continue;
+      }
+      const el = document.createElementNS(SVG_NS, m[2]);
+      for (const [, name, value] of m[3].matchAll(/([\w:-]+)\s*=\s*"([^"]*)"/g)) {
+        if (name === "xmlns" || name.startsWith("xmlns:")) continue;
+        el.setAttribute(name, unescapeAttr(value));
+      }
+      stack[stack.length - 1].appendChild(el);
+      if (!m[4]) stack.push(el);
+    }
+    return root;
+  }
+
   window.Frogbot = {
+    // Replaces an element's contents with Frogbot artwork (SVG markup); returns the element.
+    setArt(el, markup) {
+      el.replaceChildren(buildArt(markup));
+      return el;
+    },
+
     isShowing() {
       return Boolean(frogEl && frogEl.isConnected);
     },
@@ -215,7 +270,7 @@
 
       generation += 1;
       frogEl = addFrogbotElement("frogbot-frog");
-      frogEl.innerHTML = FROG_SVG;
+      Frogbot.setArt(frogEl, FROG_SVG);
 
       state.x = at ? at.x : window.scrollX + document.documentElement.clientWidth / 2;
       state.y = at ? Math.max(at.y, FROG_SIZE / 2) : TOP_MARGIN + FROG_SIZE / 2;
@@ -326,6 +381,102 @@
       if (options.face !== false) await this.faceTowards(spot.x, spot.y);
       checkAlive(gen);
       await jump(spot, gen, options.ms || HOP_MS);
+    },
+
+    // The ride along a price chart (Trade Analysis): hops to each landing in turn (points on the
+    // line, document coordinates), the first from wherever the frog is. Each hop's time and height
+    // grow with its length (small quick hops on flat stretches, bigger leaps on big swings), and
+    // all of them together take options.totalMs whatever the chart's width (exactly: Quick hop
+    // passes its own). On the line the frog faces the way it's going, tilted with the slope (up to
+    // RIDE_TILT). A soft shadow follows it along the line, shrinking and fading in mid-air, and
+    // each landing leaves a ripple (options.flat: a rise or fall smaller than this, in px, is flat;
+    // Infinity for all grey). options.onLand(i, { ripple, angle, x, y }) after each landing.
+    async ride(landings, options = {}) {
+      const gen = generation;
+      checkAlive(gen);
+      if (!landings.length || state.fixed) return;
+      const total = options.totalMs || 2000;
+      const flat = options.flat ?? 3;
+      const grounds = [{ x: state.x, y: state.y + RIDE_LIFT }, ...landings.slice(0, -1)];
+      const lengths = landings.map((p, i) => Math.hypot(p.x - grounds[i].x, p.y - grounds[i].y));
+      // Time grows with the square root of the length (as a real leap's would); the first hop, onto
+      // the chart from elsewhere, counts as no longer than 300px.
+      const weights = lengths.map((d, i) => Math.sqrt(Math.max(4, i ? d : Math.min(d, 300))));
+      const sum = weights.reduce((a, b) => a + b, 0);
+      const shadow = addFrogbotElement("frogbot-shadow");
+      shadow.style.opacity = "0";
+      shadow.style.translate = `${landings[0].x}px ${landings[0].y}px`;
+      const frog = frogEl;
+      // Each hop takes its share of the time that's left (less a frame for starting and finishing
+      // it), so the ride keeps to totalMs however busy the page is.
+      const began = performance.now();
+      let weightLeft = sum;
+      try {
+        for (let i = 0; i < landings.length; i++) {
+          const a = grounds[i];
+          const b = landings[i];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const timeLeft = Math.max(0, total - (performance.now() - began));
+          const ms = Math.max(30, Math.round((timeLeft * weights[i]) / weightLeft) - RIDE_FRAME_MS);
+          weightLeft -= weights[i];
+          const height = Math.min(80, 6 + 0.12 * lengths[i] + 0.4 * Math.abs(dy));
+          // Facing: the first hop turns towards where it lands; along the line, the way it's going,
+          // tilted with the slope. (The artwork faces down the page: 0deg; facing right is -90deg.)
+          const travel = (Math.atan2(dy, dx) * 180) / Math.PI;
+          let facing;
+          if (i === 0 || Math.abs(dx) < 1) facing = Math.abs(dx) < 1 && i ? state.angle : travel - 90;
+          else {
+            const base = dx > 0 ? 0 : 180;
+            const tilt = Math.max(-RIDE_TILT, Math.min(RIDE_TILT, ((((travel - base) % 360) + 540) % 360) - 180));
+            facing = base + tilt - 90;
+          }
+          const fromAngle = state.angle;
+          const toAngle = nearestAngle(fromAngle, facing);
+          const frames = [];
+          const shadowFrames = [];
+          for (let k = 0; k <= RIDE_STEPS; k++) {
+            const t = k / RIDE_STEPS;
+            const lift = 4 * height * t * (1 - t);
+            const gx = a.x + dx * t;
+            const gy = a.y + dy * t;
+            const air = Math.sin(Math.PI * t);
+            frames.push({
+              offset: t,
+              translate: translateFor(gx, gy - RIDE_LIFT - lift),
+              rotate: `${t < 0.25 ? fromAngle + ((toAngle - fromAngle) * t) / 0.25 : toAngle}deg`,
+              scale: 1 + 0.08 * air,
+            });
+            // The shadow is on the line under the frog; on the first hop it only appears as the frog
+            // arrives.
+            shadowFrames.push(i === 0
+              ? { offset: t, translate: `${b.x}px ${b.y}px`, scale: 1, opacity: 0.32 * t * t }
+              : { offset: t, translate: `${gx}px ${gy}px`, scale: 1 - 0.55 * air, opacity: 0.32 * (1 - 0.7 * air) });
+          }
+          state.x = b.x;
+          state.y = b.y - RIDE_LIFT;
+          state.angle = toAngle;
+          frog.style.translate = translateFor(state.x, state.y);
+          frog.style.rotate = `${toAngle}deg`;
+          shadow.style.translate = `${b.x}px ${b.y}px`;
+          shadow.style.opacity = "0.32";
+          frog.classList.add("frogbot-hopping");
+          try {
+            await Promise.all([
+              animate(frog, frames, { duration: ms, easing: "linear" }),
+              animate(shadow, shadowFrames, { duration: ms, easing: "linear" }),
+            ]);
+          } finally {
+            frog.classList.remove("frogbot-hopping");
+          }
+          checkAlive(gen);
+          const kind = i === 0 ? "flat" : dy < -flat ? "rise" : dy > flat ? "fall" : "flat";
+          ripple(b, kind, options.rippleMs || RIPPLE_MS);
+          if (options.onLand) options.onLand(i, { ripple: kind, angle: toAngle, x: state.x, y: state.y });
+        }
+      } finally {
+        shadow.remove();
+      }
     },
 
     // The last hop, to a spot in the window (viewport coordinates). The frog switches to

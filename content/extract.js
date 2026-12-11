@@ -1156,7 +1156,7 @@
     if (info.wiki) type = "other";
     else if (filing) type = "filing";
     else if ((quoteTables >= 2 && quoteRows >= 2 * Math.max(1, proseWords / 100)) || (priceStats >= 4 && proseWords < 400) ||
-      (statLabels >= 5 && proseWords < 400) || (historyTable && proseWords < 600)) type = "quote";
+      (statLabels >= 5 && proseWords < 400) || (statLabels >= 7 && proseWords < 800) || (historyTable && proseWords < 600)) type = "quote";
     // A company's own results (its name or ticker with results wording, or a results headline on a
     // page with no news metadata), not a news story about them.
     else if (irResults || ((company && (resultsHeadline || (resultsOpening && releaseText))) || (resultsHeadline && !newsMeta && !byline)) && !(newsMeta && !releaseText)) type = "release";

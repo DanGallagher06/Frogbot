@@ -497,6 +497,11 @@
       push("wording", `wording "${text}"`, show(got), problems);
     }
 
+    for (const c of cases.turning || []) {
+      const got = quote.turningPoints(c.values, c.tolerance, c.max);
+      push("turning", c.name, show(got), show(got) === show(c.expected) ? [] : [`expected ${show(c.expected)}`]);
+    }
+
     // The checker: the calculated facts from dataset A, made by the calculator (or copied: forged).
     const historyA = (cases.histories || [])[0];
     for (const c of cases.checker || []) {

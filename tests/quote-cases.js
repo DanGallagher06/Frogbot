@@ -237,5 +237,19 @@
       { name: "advice wording drops the sentence, even with true figures", text: "With the last five closes averaging $102.00, it is a buy.", keep: false },
       { name: "a prediction drops it too", text: "The price will rise above $105.00.", keep: false },
     ],
+    // The chart ride's landings (turningPoints): a line's values (screen y, or any values), the
+    // tolerance below which a wiggle is ignored, the most landings; the indices landed on. Worked
+    // by hand: see each note.
+    turning: [
+      // Every swing is over the tolerance: every point turns.
+      { name: "a clear zigzag: every peak and dip, with the start and end", values: [0, 5, 1, 6, 2, 7], tolerance: 0.5, max: 12, expected: [0, 1, 2, 3, 4, 5] },
+      // 1 -> 0.8 and 3 -> 2.9 are under 0.5: one rise to 6 (index 5), then down to the end.
+      { name: "small wiggles are ignored", values: [0, 1, 0.8, 3, 2.9, 6, 2, 1.9, 0], tolerance: 0.5, max: 12, expected: [0, 5, 8] },
+      // All ten points turn; capped at 4: the 8 -> 7.8 pair goes first (swing 0.2), then 1 -> 0.5
+      // (0.5), then 3 -> 2 (1), leaving 0, the peak 6, the dip 1 and the end 9.
+      { name: "over the cap, the least prominent go first", values: [0, 1, 0.5, 3, 2, 6, 1, 8, 7.8, 9], tolerance: 0.1, max: 4, expected: [0, 5, 6, 9] },
+      { name: "a flat line: just the start and end", values: [3, 3, 3, 3], tolerance: 1, max: 12, expected: [0, 3] },
+      { name: "a straight rise: just the start and end", values: [1, 2, 3, 4, 5], tolerance: 0.5, max: 12, expected: [0, 4] },
+    ],
   };
 })();

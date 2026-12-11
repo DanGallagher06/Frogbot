@@ -73,6 +73,17 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     address, only its content type says it's a PDF)."""
 
     def do_GET(self):
+        # /tt/<page>: the test page with a content security policy that enforces Trusted Types, as
+        # live Google Finance's does (no HTML strings set with innerHTML, from content scripts too).
+        if self.path.startswith("/tt/"):
+            body = (ROOT / "test-pages" / self.path[4:].split("?")[0]).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy", "require-trusted-types-for 'script'")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith("/release.pdf") or self.path.startswith("/pdf-release"):
             self.send_response(200)
             self.send_header("Content-Type", "application/pdf")
@@ -383,6 +394,26 @@ def shortcut_checks(ext, base):
         shutil.rmtree(profile, ignore_errors=True)
 
 
+def trusted_types_checks(ext, base):
+    """The installed extension on a page whose content security policy enforces Trusted Types."""
+    profile = tempfile.mkdtemp(prefix="frogbot-ext-")
+    d = make_driver(profile)
+    try:
+        extension_id(d)
+        show(d, f"{base}/tt/earnings-sample.html")
+        enforced = d.execute_script("try { document.createElement('div').innerHTML = '<b>x</b>'; return false; } catch (e) { return true; }")
+        press_shortcut(d)
+        ran = wait(d, "!!document.querySelector('.frogbot-frog svg')", 10)
+        carded = wait(d, "!!document.querySelector('.frogbot-card-host') && document.querySelector('.frogbot-card-host').shadowRoot.querySelectorAll('svg').length >= 2", 60)
+        state = d.execute_script(STATE)
+        report("Trusted Types: on a page whose security policy enforces them, the extension's frog (with its artwork) runs through to the card",
+               enforced and ran and carded and state["marks"] >= 10, json.dumps([enforced, ran, carded, state]))
+        d.execute_script("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))")
+    finally:
+        d.quit()
+        shutil.rmtree(profile, ignore_errors=True)
+
+
 PDF_NOTICE = "Frogbot can't read PDFs yet. Open the HTML version of the page if there is one."
 # In a popup opened as a tab, "the active tab" is the popup itself, so its query is pointed at
 # the other tab (the PDF) before clicking Release.
@@ -506,6 +537,7 @@ def main():
         groups = [(f, scheme) for scheme in ("light", "dark") for f in (welcome_checks, demo_checks)]
         groups += [(lambda e, s: popup_and_options_checks(e, base, s), "light"), (lambda e, s: popup_and_options_checks(e, base, s), "dark")]
         groups += [(lambda e, s: shortcut_checks(e, base), "light"), (lambda e, s: pdf_checks(e, base), "light")]
+        groups += [(lambda e, s: trusted_types_checks(e, base), "light")]
         for check, scheme in groups:
             try:
                 check(ext, scheme)

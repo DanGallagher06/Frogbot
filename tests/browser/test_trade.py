@@ -11,12 +11,19 @@ In the page (Edge, the content scripts injected as a release does, window.__frog
   page's own table, a calculated figure's explanation (rows highlighted), the context lines and
   their wording, the "Market figures in the text" section, Recapture after the page changes,
   Export (CSV columns unchanged, calculated figures qualified "calculated"), the expanded view's
-  sections, the chart hops (SVG: along the line, left to right; canvas: an arc near the top),
+  sections, the chart ride (along the line, left to right, on the SVG and canvas charts; its
+  details are checked in test_chart_ride.py),
   Quick hop, reduced motion, Escape and reruns restoring the page exactly;
 - suggestions: Reader and Analyst on a quote page suggest Trade Analysis; Trade Analysis on a
   results release suggests Reader (and still catches the market figures in its text);
 - the on-device AI summary (a mock): advice wording and figures the AI worked out itself never
   reach the summary;
+- Trusted Types: on quote.html with require-trusted-types-for 'script' turned on (as live Google
+  Finance does), Reader and Trade Analysis run to their cards with all their artwork, the expanded
+  view opens and Save as PDF builds its brief (nothing sets an HTML string);
+- a quote page that builds its content late (quote.html?late=MS): Trade Analysis waits for the
+  price (up to 4 seconds) and then reads the whole quote; past that it gives up and says so; pages
+  that don't name a ticker never wait;
 - the saved corpus quote pages (test-pages/local/corpus): which stats were found and which
   weren't (reported, not judged).
 
@@ -122,21 +129,21 @@ def close_all(d):
         time.sleep(0.4)
 
 
-def load_page(d, path, no_scripts=False, wait=0.6):
+def load_page(d, path, no_scripts=False, wait=0.6, query=""):
     if no_scripts:
         d.execute_cdp_cmd("Emulation.setScriptExecutionDisabled", {"value": True})
-    get(d, path.as_uri())
+    get(d, path.as_uri() + query)
     if no_scripts:
         d.execute_cdp_cmd("Emulation.setScriptExecutionDisabled", {"value": False})
     time.sleep(wait)
 
 
-def start(d, path, mode="trade", speed="full", before_js="", load=True, no_scripts=False):
+def start(d, path, mode="trade", speed="full", before_js="", load=True, no_scripts=False, query=""):
     """Loads a page and releases the frog in this mode. Returns body.innerHTML before the run."""
     if load:
         # Saved real pages settle first: their own scripts still add things for a few seconds
         # (Google Finance adds an iframe 2 to 5 seconds after loading).
-        load_page(d, path, no_scripts, 6 if path.parent == CORPUS else 0.6)
+        load_page(d, path, no_scripts, 6 if path.parent == CORPUS else 0.6, query)
     add_css(d)
     html = d.execute_script("return document.body.innerHTML")
     d.execute_script(f"window.__frogbotMode = {json.dumps(mode)}; window.__frogbotSpeed = {json.dumps(speed)};"
@@ -316,8 +323,9 @@ def quote_checks(d):
     st = stats(d)
     errors = d.execute_script("return window.__frogbotErrors")
     report("quote.html: the run finishes without errors", done and not errors, json.dumps([st, errors]))
-    report("quote.html: the frog hops along the chart (7 points), catches the stats, then works down the table in a few flicks (not one per row)",
-           st["chartHops"] == 7 and st["statsCaught"] >= 10 and 1 <= st["historyFlicks"] <= 5, json.dumps(st))
+    ride = st.get("ride") or {}
+    report("quote.html: the frog rides the chart's line (5 to 12 landings), catches the stats, then works down the table in a few flicks (not one per row)",
+           ride.get("kind") == "svg" and 5 <= st["chartHops"] == len(ride["landings"]) <= 12 and st["statsCaught"] >= 10 and 1 <= st["historyFlicks"] <= 5, json.dumps(st))
 
     # The hops along the line, left to right.
     path = d.execute_script("return window.__frogPath")
@@ -506,14 +514,16 @@ def dark_and_crypto_checks(d):
            json.dumps(c["stats"]))
     history_checks("crypto.html", c, CRYPTO)
     report("crypto.html: context lines", c["context"] and all(no_advice(d, l) is None for l in c["context"]), json.dumps(c["context"]))
-    # The canvas chart: a gentle arc across the top third.
+    # The canvas chart: its line traced from the pixels, and ridden left to right.
     path = d.execute_script("return window.__frogPath")
     box = d.execute_script("""const r = document.querySelector('canvas').getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.right + scrollX, r.bottom + scrollY]""")
     hopping = [p for p in path if 1 <= p[3] < st["chartHops"]]  # from landing on the chart to the last hop along it
     xs = [p[0] for p in hopping]
-    report("crypto.html: the canvas chart gets an arc of hops, left to right, in its top part",
-           st["chartHops"] >= 5 and xs and all(b >= a - 2 for a, b in zip(xs, xs[1:])) and max(p[1] for p in hopping) <= box[1] + (box[3] - box[1]) * 0.5,
-           f"{st['chartHops']} hops; feet lowest at {max(p[1] for p in hopping) - box[1]:.0f}px into a {box[3] - box[1]:.0f}px chart" if hopping else "no frames")
+    ride = st.get("ride") or {}
+    report("crypto.html: the canvas chart's line is traced and ridden left to right, on the chart",
+           ride.get("kind") == "canvas" and 5 <= st["chartHops"] <= 12 and xs and all(b >= a - 2 for a, b in zip(xs, xs[1:]))
+           and all(box[0] - 2 <= x <= box[2] + 2 and box[1] - 2 <= y <= box[3] + 2 for x, y in ride["landings"]),
+           json.dumps({k: ride.get(k) for k in ("kind", "reason", "landings")}))
     shot(d, "trader-card-crypto-light")
     close_all(d)
     report("crypto.html: Escape restores the page exactly", d.execute_script("return document.body.innerHTML") == before)
@@ -529,7 +539,7 @@ def dark_and_crypto_checks(d):
 def quick_and_reduced_checks(d):
     _, done, quick = run(d, QUOTE, speed="quick")
     st = stats(d)
-    report("Quick hop: the run is quicker, with the same catches", done and st["chartHops"] == 7 and st["historyFlicks"] >= 1 and card(d)["shown"], f"{quick:.1f}s; {json.dumps(st)}")
+    report("Quick hop: the run is quicker, with the same catches", done and 5 <= st["chartHops"] == len((st.get("ride") or {}).get("landings", [])) and st["historyFlicks"] >= 1 and card(d)["shown"], f"{quick:.1f}s; {json.dumps(st)}")
     close_all(d)
     rd = make_driver(reduced=True)
     try:
@@ -606,6 +616,72 @@ window.__frogbotMockSummarizer = {
     return { async summarize(text) { __mockLog.summarize++; __mockLog.text = text; return %s; }, destroy() {} };
   },
 };"""
+
+
+# Turns on Trusted Types enforcement (as live Google Finance's content security policy does): from
+# then on, setting innerHTML or writing an HTML string throws, in content scripts too.
+TRUSTED_TYPES = """const m = document.createElement('meta'); m.httpEquiv = 'Content-Security-Policy';
+  m.content = "require-trusted-types-for 'script'"; document.head.appendChild(m);"""
+TT_ENFORCED = "try { document.createElement('div').innerHTML = '<b>x</b>'; return false; } catch (e) { return true; }"
+
+
+def trusted_types_checks(d):
+    for mode in ("reader", "trade"):
+        before = start(d, QUOTE, mode=mode, speed="quick", before_js=TRUSTED_TYPES + "window.__ttFrames = []; new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => n.nodeType === 1 && n.tagName === 'IFRAME' && __ttFrames.push(n)))).observe(document.documentElement, { childList: true, subtree: true });")
+        enforced = d.execute_script(TT_ENFORCED)
+        done = wait_for(d, DONE, 90)
+        wait_for(d, f"!!{HOST} && !!{CARD}.querySelector('.card:not(.measuring)')", 10)
+        time.sleep(0.5)
+        errors = d.execute_script("return window.__frogbotErrors")
+        st = stats(d) or {}
+        art = d.execute_script(f"""const c = {CARD}.querySelector('.card');
+          return {{ icons: c.querySelectorAll('svg').length, shown: !c.classList.contains('measuring'), text: c.innerText.slice(0, 120) }}""")
+        report(f"Trusted Types ({mode}): enforced on the page, and the run reaches its card with its artwork, without errors",
+               enforced and done and not errors and art["shown"] and art["icons"] >= 2 and (mode == "reader" or st.get("chartHops", 0) >= 5),
+               json.dumps([enforced, done, errors, art, st.get("chartHops")]))
+        if mode == "trade":
+            d.execute_script(f"{CARD}.querySelector('.card .expand').click()")
+            time.sleep(1.2)
+            panel = d.execute_script(f"return {{ secs: {CARD}.querySelectorAll('.panel .sec').length, collapse: {CARD}.querySelectorAll('.panel svg').length }}")
+            report("Trusted Types (trade): the expanded view opens, with its artwork", panel["secs"] >= 4 and panel["collapse"] >= 1, json.dumps(panel))
+            esc(d)
+            time.sleep(0.5)
+            d.execute_script(f"{CARD}.querySelector('.card .export').click()")
+            time.sleep(0.2)
+            d.execute_script(f"{CARD}.querySelector('.card .xmenu .pdf').click()")
+            time.sleep(0.8)
+            brief = d.execute_script("""const f = window.__ttFrames.concat([...document.querySelector('.frogbot-card-host').shadowRoot.querySelectorAll('iframe')])[0];
+              if (!f || !f.contentDocument) return null;
+              const b = { h1: f.contentDocument.querySelector('h1') ? f.contentDocument.querySelector('h1').textContent : null, lang: f.contentDocument.documentElement.lang,
+                sheets: f.contentDocument.adoptedStyleSheets.length };
+              f.contentWindow.dispatchEvent(new Event('afterprint'));
+              return b;""")
+            report("Trusted Types (trade): Save as PDF builds its brief in a frame (no HTML string written)",
+                   bool(brief) and bool(brief["h1"]) and brief["lang"] == "en" and brief["sheets"] == 1, json.dumps(brief))
+        close_all(d)
+        report(f"Trusted Types ({mode}): Escape restores the page exactly", d.execute_script("return document.body.innerHTML") == before)
+
+
+def late_checks(d):
+    _, done, _ = run(d, QUOTE, query="?late=1500")
+    st = stats(d) or {}
+    c = card(d) or {}
+    report("late content: Trade Analysis waits for the price to appear, then reads the whole quote",
+           done and 400 <= st.get("quoteWaitMs", 0) <= 2600 and c.get("price") == "185.20" and st.get("statsCaught", 0) >= 10 and st.get("chartHops", 0) >= 5,
+           json.dumps([st.get("quoteWaitMs"), c.get("price"), st.get("statsCaught"), st.get("chartHops")]))
+    close_all(d)
+    _, done, _ = run(d, QUOTE, query="?late=9000")
+    st = stats(d) or {}
+    c = card(d) or {}
+    report("late content: after 4 seconds without a price it gives up, and the card says so",
+           done and 3900 <= st.get("quoteWaitMs", 0) <= 4800 and c.get("price") is None and "No price found on this page." in (c.get("text") or ""),
+           json.dumps([st.get("quoteWaitMs"), c.get("price")]))
+    close_all(d)
+    t0 = time.time()
+    _, done, _ = run(d, PAGES / "news.html")
+    st = stats(d) or {}
+    report("late content: a page that names no ticker runs at once (no wait)", done and st.get("quoteWaitMs") == 0, json.dumps(st.get("quoteWaitMs")))
+    close_all(d)
 
 
 def ai_checks(d):
@@ -707,6 +783,8 @@ def main():
         dark_and_crypto_checks(d)
         quick_and_reduced_checks(d)
         rerun_checks(d)
+        trusted_types_checks(d)
+        late_checks(d)
         ai_checks(d)
         corpus_checks(d)
     finally:

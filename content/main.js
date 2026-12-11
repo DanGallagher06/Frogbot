@@ -3,7 +3,7 @@
 // time "Release the frog" is clicked. The
 // release sets the window.__frogbot* flags first (debug, AI, speed, mode, suggestions).
 // window.FrogbotRun() runs the frog once; switching modes on the card runs it again in the new mode.
-window.FrogbotRun = () => {
+window.FrogbotRun = (quoteWaited = null) => {
   const Frogbot = window.Frogbot;
   const Highlight = window.FrogbotHighlight;
   const Extract = window.FrogbotExtract;
@@ -28,10 +28,56 @@ window.FrogbotRun = () => {
   // The mode (shared/modes.js): what to catch, how the frog moves and how the run ends. Every
   // difference between modes comes from its definition.
   const mode = Modes.get(window.__frogbotMode);
+
+  // Trade Analysis on a quote page that's still building itself (pages like Google Finance draw
+  // the quote with their own scripts, after loading): when the title or heading names a ticker but
+  // no price is there yet, wait for one, up to QUOTE_WAIT_MS, then run with whatever is there. Other
+  // pages (no ticker named) run at once.
+  const QUOTE_WAIT_MS = 4000;
+  if (quoteWaited === null && mode.quote && Quote) {
+    const priceShown = () => {
+      try {
+        return Boolean(Quote.read({ history: false, chart: false }).price);
+      } catch {
+        return false;
+      }
+    };
+    if (!priceShown() && Quote.identity().ticker) {
+      const began = performance.now();
+      const poll = () => {
+        const waited = performance.now() - began;
+        if (priceShown() || waited >= QUOTE_WAIT_MS) {
+          window.__frogbotRunning = false;
+          // A moment more for the rest of the quote (stats, chart) to be drawn with the price.
+          setTimeout(() => window.FrogbotRun(Math.round(performance.now() - began)), waited >= QUOTE_WAIT_MS ? 0 : 300);
+        } else setTimeout(poll, 150);
+      };
+      if (debug) console.log("Frogbot: no price on this quote page yet; waiting for it");
+      setTimeout(poll, 150);
+      return;
+    }
+  }
   Frogbot.setPace(mode.motion.pace);
   const FROG_SIZE = 46;
   const MAX_FLICKS_PER_TARGET = 3;
   const EXTRA_FLICK_PAUSE_MS = 120;
+  // The chart ride (Trade Analysis): about 2 seconds whatever the chart's width; Quick hop 0.8.
+  const RIDE_MS = 2000;
+  const RIDE_QUICK_MS = 800;
+  const RIPPLE_MS = 400;
+  // Tests recording the ride slow it down (window.__frogbotRideSlowdown, with __frogbotTestMode) to
+  // capture more frames, then play it back at real speed. Never honoured in the real extension, where
+  // a page's globals aren't visible to the content scripts (see ai-summary.js).
+  function rideSlowdown() {
+    let inExtension = false;
+    try {
+      inExtension = Boolean(typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id);
+    } catch {
+      inExtension = false;
+    }
+    const n = Number(window.__frogbotRideSlowdown);
+    return !inExtension && window.__frogbotTestMode === true && n > 1 && n <= 10 ? n : 1;
+  }
   const START_CLEARANCE = 10; // gap between the frog's bottom edge and the first block
   const MAX_ABOVE_CONTAINER = 80; // how far above the main container the frog may start
   const SEARCH_STEP = 20; // grid spacing when looking for a clear start spot
@@ -502,9 +548,9 @@ window.FrogbotRun = () => {
   }
 
   // Catches figures at an element: a flick from where the frog sits if it's close, else a hop first.
-  async function catchAt(el, list, quick) {
+  async function catchAt(el, list, quick, hop = false) {
     if (cancelled || !el || !el.isConnected) return;
-    if (stats.hops + stats.chartHops > 0 && inReach(el, 240)) {
+    if (!hop && stats.hops + stats.chartHops > 0 && inReach(el, 240)) {
       const r = el.getBoundingClientRect();
       await Frogbot.faceTowards(r.left + scrollX + r.width / 2, r.top + scrollY + r.height / 2);
       stats.flicksInPlace += 1;
@@ -521,30 +567,54 @@ window.FrogbotRun = () => {
 
   async function catchQuote() {
     prepareTradeMarks();
-    // 1. The chart: hops along its line from left to right. Decoration only: nothing is read from
-    //    the chart, and nothing on the card refers to it. No chart, no hops.
+    // 1. The chart ride (step 27): along the line from left to right, landing on its turning
+    //    points. Decoration only: nothing is read from the chart, nothing on the card, in the
+    //    context lines, the summary or the exports refers to it, and the line's shape is never used
+    //    as data. No chart, no ride; reduced motion skips it.
+    let rode = false;
     if (quote.chart && quote.chart.el.isConnected) {
-      await Frogbot.scrollToShow(quote.chart.el);
-      if (cancelled) return;
-      const points = Quote.chartPoints(quote.chart);
-      for (let i = 0; i < points.length; i++) {
+      if (reducedMotion()) stats.ride = { kind: "skipped", reason: "reduced motion", landings: [], ms: 0, ripples: [], angles: [], frog: [] };
+      else {
+        await Frogbot.scrollToShow(quote.chart.el);
         if (cancelled) return;
-        // The frog sits on the line.
-        await Frogbot.hopToPoint({ x: points[i].x, y: points[i].y - FROG_SIZE * 0.3 }, i ? { ms: 190 } : {});
-        stats.chartHops += 1;
-        if (cancelled) return;
-        await pause(i ? 40 : 160, true);
+        const ride = Quote.chartRide(quote.chart);
+        const round = (v) => Math.round(v * 10) / 10;
+        stats.ride = {
+          kind: ride.kind, reason: ride.reason, landings: ride.landings.map((p) => [round(p.x), round(p.y)]), turning: ride.turning || null,
+          line: ride.line ? ride.line.length : 0, ms: 0, ripples: [], angles: [], frog: [], finish: null,
+        };
+        const started = performance.now();
+        try {
+          await Frogbot.ride(ride.landings, {
+            totalMs: (quickHop() ? RIDE_QUICK_MS : RIDE_MS) * rideSlowdown(), rippleMs: RIPPLE_MS * rideSlowdown(), flat: ride.flat,
+            onLand: (i, at) => {
+              stats.chartHops += 1;
+              stats.ride.ripples.push(at.ripple);
+              stats.ride.angles.push(Math.round(at.angle * 10) / 10);
+              stats.ride.frog.push([round(at.x), round(at.y)]);
+            },
+          });
+        } finally {
+          stats.ride.ms = Math.round(performance.now() - started);
+        }
+        rode = stats.chartHops > 0;
       }
     }
-    // 2. The price (with its change), the day's range and the 52-week range, with tongue flicks;
-    //    then the other stats in one quick flick.
+    // 2. The price (with its change): after a ride, a last hop off the end of the line onto it and
+    //    a flick; then the day's range and the 52-week range, with tongue flicks; then the other
+    //    stats in one quick flick.
     const steps = [[tradeFact("price"), tradeFact("change")], [tradeFact("dayRange") || tradeFact("range24h")], [tradeFact("week52Range")]]
       .map((list) => list.filter((f) => f && tradeMarks.has(f.id)))
       .filter((list) => list.length);
     for (const [i, list] of steps.entries()) {
       if (cancelled) return;
       if (i) await pause(EXTRA_FLICK_PAUSE_MS, true);
-      await catchAt(elementOf(list[0]), list, i > 0);
+      const finish = rode && i === 0 && list[0].trade.key === "price";
+      await catchAt(elementOf(list[0]), list, i > 0, finish);
+      if (finish && stats.ride) {
+        const p = Frogbot.position();
+        stats.ride.finish = { key: "price", frog: [Math.round(p.x), Math.round(p.y)] };
+      }
     }
     if (cancelled) return;
     const rest = trade.facts.filter((f) => !f.trade.calc && !revealed.has(f.id) && tradeMarks.has(f.id));
@@ -671,7 +741,7 @@ window.FrogbotRun = () => {
       el.className = "frogbot-read-mark";
       el.setAttribute("data-frogbot", "");
       el.setAttribute("aria-hidden", "true");
-      el.innerHTML = CHECK_SVG;
+      Frogbot.setArt(el, CHECK_SVG);
       const mark = { el, block, anchor };
       readMarks.set(block.index, mark);
       markedAnchors.add(anchor);
@@ -912,7 +982,7 @@ window.FrogbotRun = () => {
   let targets = fixedTargets() || scoring.targets;
   // What the run did, for checks: hops, flicks, and targets caught without hopping (and in Trade
   // Analysis, its hops along the chart, the stats caught and the flicks down the history table).
-  const stats = { mode: mode.id, targets: targets.length, hops: 0, flicks: 0, flicksInPlace: 0, chartHops: 0, statsCaught: 0, historyFlicks: 0, recaptures: 0 };
+  const stats = { mode: mode.id, targets: targets.length, hops: 0, flicks: 0, flicksInPlace: 0, chartHops: 0, ride: null, statsCaught: 0, historyFlicks: 0, recaptures: 0, quoteWaitMs: quoteWaited || 0 };
   window.__frogbotStats = stats;
   // One record per caught figure, the data behind the stat card (milestone 2).
   // The page's own title, structured data and dates give the facts' company, ticker and dates.

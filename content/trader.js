@@ -87,7 +87,7 @@
     const head = el("div", "head");
     const icon = el("span", "icon");
     icon.setAttribute("aria-hidden", "true");
-    icon.innerHTML = kit.FACE_SVG;
+    Frogbot.setArt(icon, kit.FACE_SVG);
     head.appendChild(icon);
     const titles = el("div", "titles");
     const title = el("h2", "title who");
@@ -105,7 +105,7 @@
     head.appendChild(titles);
     const expandButton = el("button", "expand");
     expandButton.type = "button";
-    expandButton.innerHTML = kit.EXPAND_SVG;
+    Frogbot.setArt(expandButton, kit.EXPAND_SVG);
     expandButton.title = "See everything (E)";
     expandButton.setAttribute("aria-label", "See everything Frogbot caught");
     expandButton.addEventListener("click", () => kit.expand());

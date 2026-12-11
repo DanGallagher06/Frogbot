@@ -836,77 +836,353 @@
     return null;
   }
 
-  // The price chart, for the frog's hops only: an SVG chart's main line, or the box of a canvas (or
-  // anything else that says it's a chart). Nothing is read from it.
+  // The price chart, for the frog's ride only (step 27). Decoration: nothing read here reaches a
+  // fact, the card, the context lines, a summary or an export, and the line's shape is never data.
+  // The main chart is the largest visible one: an SVG with a price line, or a canvas; failing those,
+  // the box of anything that says it's a chart (the frog then rides an arc across its top).
   const MIN_CHART = { w: 240, h: 100 };
-  function findChart(scope) {
-    const big = (el) => {
-      const r = el.getBoundingClientRect();
-      return r.width >= MIN_CHART.w && r.height >= MIN_CHART.h ? r : null;
-    };
+  const RIDE_MAX = 12; // landings, the start and end included
+
+  function chartBox(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width < MIN_CHART.w || r.height < MIN_CHART.h || r.height > 900) return null;
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility !== "visible" || Number(cs.opacity) === 0) return null;
+    if (r.bottom + scrollY < 0 || r.right + scrollX < 0) return null;
+    return r;
+  }
+
+  // Points along an SVG shape (document coordinates), `count` + 1 of them, evenly by length.
+  function svgSamples(shape, count) {
+    const total = shape.getTotalLength();
+    const ctm = shape.getScreenCTM();
+    const svg = shape.ownerSVGElement;
+    if (!total || !ctm || !svg) return [];
+    const pt = svg.createSVGPoint();
+    const out = [];
+    for (let i = 0; i <= count; i++) {
+      const p = shape.getPointAtLength((total * i) / count);
+      pt.x = p.x;
+      pt.y = p.y;
+      const s = pt.matrixTransform(ctm);
+      out.push({ x: s.x + scrollX, y: s.y + scrollY });
+    }
+    return out;
+  }
+
+  // A shape as (part of) a price line: points inside the chart running one way (put left to right),
+  // across at least a sixth of it, not flat, with a score for how prominent it is (span × stroke
+  // width; dashed, filled or faint shapes count for less). null for grid lines, axes and frames
+  // (they run outside the chart, or straight), volume bars and filled areas' outlines (they come back
+  // along the bottom) and anything not stroked.
+  function svgLine(shape, r) {
+    const style = getComputedStyle(shape);
+    if (style.stroke === "none" || /rgba\(.*,\s*0\)$/.test(style.stroke) || style.visibility !== "visible" || style.display === "none") return null;
+    const opacity = (Number(style.strokeOpacity) || 1) * (Number(style.opacity) || 1);
+    if (opacity < 0.2) return null;
+    let pts;
+    try {
+      pts = svgSamples(shape, 160);
+    } catch {
+      return null;
+    }
+    if (pts.length < 2) return null;
+    let fwd = 0;
+    let back = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const dx = pts[i].x - pts[i - 1].x;
+      if (dx > 0) fwd += dx;
+      else back -= dx;
+    }
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    const span = Math.max(...xs) - Math.min(...xs);
+    const rise = Math.max(...ys) - Math.min(...ys);
+    const inside = pts.every((p) => p.x >= r.left + scrollX - 2 && p.x <= r.right + scrollX + 2 && p.y >= r.top + scrollY - 2 && p.y <= r.bottom + scrollY + 2);
+    if (!inside || span < r.width / 6 || Math.min(fwd, back) > Math.max(4, span * 0.05) || rise < Math.max(4, r.height * 0.04)) return null;
+    const open = style.fill === "none" || style.fill === "transparent" || /rgba\(.*,\s*0\)$/.test(style.fill) || Number(style.fillOpacity) === 0;
+    const dashed = style.strokeDasharray && style.strokeDasharray !== "none";
+    const width = Math.min(Math.max(parseFloat(style.strokeWidth) || 1, 0.5), 4);
+    if (back > fwd) pts.reverse();
+    return { shape, score: span * width * opacity * (open ? 1 : 0.5) * (dashed ? 0.3 : 1), reversed: back > fwd, start: pts[0], end: pts[pts.length - 1], span };
+  }
+
+  // A chart's price line: its line shapes, with pieces that carry on from one another (a session's
+  // line and the after-hours line, drawn separately) joined up, and the most prominent of those
+  // that cross at least half the chart. [{ shape, reversed }] left to right, or null.
+  function svgPriceLine(svg, r) {
+    const parts = [];
+    for (const shape of svg.querySelectorAll("path, polyline")) {
+      const line = svgLine(shape, r);
+      if (line) parts.push(line);
+    }
+    parts.sort((a, b) => a.start.x - b.start.x);
+    const chains = [];
+    for (const part of parts) {
+      const next = chains.find((c) => {
+        const end = c[c.length - 1].end;
+        return Math.abs(part.start.x - end.x) <= 4 && Math.abs(part.start.y - end.y) <= 8;
+      });
+      if (next) next.push(part);
+      else chains.push([part]);
+    }
     let best = null;
+    let bestScore = 0;
+    for (const chain of chains) {
+      const span = chain[chain.length - 1].end.x - chain[0].start.x;
+      const score = chain.reduce((sum, p) => sum + p.score, 0);
+      if (span >= r.width * 0.5 && score > bestScore) [best, bestScore] = [chain, score];
+    }
+    return best ? best.map((p) => ({ shape: p.shape, reversed: p.reversed })) : null;
+  }
+
+  function findChart(scope) {
+    const found = [];
     for (const svg of scope.querySelectorAll("svg")) {
       if (svg.closest("[data-frogbot]") || svg.ownerSVGElement) continue;
-      const r = big(svg);
+      const r = chartBox(svg);
       if (!r) continue;
-      let line = null;
-      let longest = 0;
-      for (const shape of svg.querySelectorAll("path, polyline")) {
-        let length = 0;
-        try {
-          length = shape.getTotalLength();
-        } catch {
-          continue;
-        }
-        const style = getComputedStyle(shape);
-        const open = style.fill === "none" || style.fill === "transparent" || /rgba\(.*,\s*0\)$/.test(style.fill);
-        const score = length * (open ? 1 : 0.3);
-        if (style.stroke !== "none" && score > longest && length >= r.width * 0.6) {
-          longest = score;
-          line = shape;
-        }
-      }
-      if (line && (!best || r.width * r.height > best.area)) best = { kind: "svg", el: svg, line, area: r.width * r.height };
+      const parts = svgPriceLine(svg, r);
+      if (parts) found.push({ kind: "svg", el: svg, line: parts[0].shape, parts, area: r.width * r.height });
     }
-    if (best) return best;
-    for (const el of scope.querySelectorAll("canvas, [class*='chart' i], [id*='chart' i], [aria-label*='chart' i], [role='img'][aria-label*='price' i]")) {
+    for (const canvas of scope.querySelectorAll("canvas")) {
+      if (canvas.closest("[data-frogbot]")) continue;
+      const r = chartBox(canvas);
+      if (r) found.push({ kind: "canvas", el: canvas, area: r.width * r.height });
+    }
+    if (found.length) {
+      found.sort((a, b) => b.area - a.area);
+      const best = found[0];
+      // Charts often stack canvases of the same size (the line on one, the crosshair on another):
+      // all of them, largest first, to be traced in turn.
+      if (best.kind === "canvas") best.layers = found.filter((c) => c.kind === "canvas" && Math.abs(c.area - best.area) < best.area * 0.05).map((c) => c.el);
+      return best;
+    }
+    for (const el of scope.querySelectorAll("[class*='chart' i], [id*='chart' i], [aria-label*='chart' i], [role='img'][aria-label*='price' i]")) {
       if (el.closest("[data-frogbot]")) continue;
-      const r = big(el);
-      if (r && r.height <= 900) return { kind: "box", el, area: r.width * r.height };
+      const r = chartBox(el);
+      if (r) return { kind: "box", el, area: r.width * r.height };
     }
     return null;
   }
 
-  // Where the frog hops along a chart (document coordinates, left to right): points on an SVG's main
-  // line, or a gentle arc across the top third of the chart's box.
-  function chartPoints(chart, count = 7) {
-    const r = chart.el.getBoundingClientRect();
-    const points = [];
-    if (chart.kind === "svg" && chart.line && chart.line.isConnected) {
-      try {
-        const total = chart.line.getTotalLength();
-        const ctm = chart.line.getScreenCTM();
-        const svg = chart.line.ownerSVGElement;
-        for (let i = 0; i < count; i++) {
-          const p = chart.line.getPointAtLength((total * (i + 0.5)) / count);
-          const pt = svg.createSVGPoint();
-          pt.x = p.x;
-          pt.y = p.y;
-          const s = pt.matrixTransform(ctm);
-          points.push({ x: s.x + scrollX, y: s.y + scrollY });
+  // The turning points (local peaks and dips) of a line given as values, ignoring wiggles smaller
+  // than `tolerance`, with its first and last points: indices, in order. Over `max`, the least
+  // prominent go first: the neighbouring peak and dip with the smallest swing between them (so the
+  // rest still alternate, and each is still the highest or lowest between its neighbours), or a
+  // turning point next to the start or end with the smallest swing from it.
+  function turningPoints(values, tolerance = 0, max = RIDE_MAX) {
+    const n = values.length;
+    if (n < 2) return n ? [0] : [];
+    const turns = [];
+    let trend = 0;
+    let ext = 0;
+    for (let i = 1; i < n; i++) {
+      const v = values[i];
+      if (trend === 0) {
+        if (v - values[0] >= tolerance && v !== values[0]) [trend, ext] = [1, i];
+        else if (values[0] - v >= tolerance && v !== values[0]) [trend, ext] = [-1, i];
+      } else if (trend === 1) {
+        if (v >= values[ext]) ext = i;
+        else if (values[ext] - v >= tolerance && values[ext] > v) {
+          turns.push(ext);
+          [trend, ext] = [-1, i];
         }
-        points.sort((a, b) => a.x - b.x);
-        if (points.every((p) => p.x >= r.left + scrollX - 2 && p.x <= r.right + scrollX + 2)) return points;
-        points.length = 0;
-      } catch {
-        points.length = 0;
+      } else if (v <= values[ext]) ext = i;
+      else if (v - values[ext] >= tolerance && v > values[ext]) {
+        turns.push(ext);
+        [trend, ext] = [1, i];
       }
     }
+    const points = [0, ...turns.filter((i) => i > 0 && i < n - 1), n - 1];
+    const swing = (a, b) => Math.abs(values[points[a]] - values[points[b]]);
+    while (points.length > Math.max(2, max)) {
+      let drop = null;
+      let least = Infinity;
+      const last = points.length - 1;
+      for (let j = 1; j < last - 1; j++) {
+        if (j + 1 <= last - 1 && swing(j, j + 1) < least) [least, drop] = [swing(j, j + 1), [j, 2]];
+      }
+      if (swing(0, 1) < least) [least, drop] = [swing(0, 1), [1, 1]];
+      if (swing(last - 1, last) < least) [least, drop] = [swing(last - 1, last), [last - 1, 1]];
+      points.splice(drop[0], drop[1]);
+    }
+    return points;
+  }
+
+  // A canvas's line, traced from its pixels: about 60 evenly spaced columns, each scanned for the
+  // line's colour. The colour is found, not given: of the colours that aren't the background, the
+  // one that makes the best line (in most columns, thin, moving smoothly from column to column, not
+  // flat like a grid line, not standing on a baseline like volume bars). Read through a copy, so
+  // the page's own canvas isn't touched. { points } (document coordinates, left to right), or
+  // { reason } when it can't be used: "unreadable" (a cross-origin canvas), "blank", "several
+  // lines" (two equally good ones), "broken" (gaps or jumps).
+  const TRACE_COLUMNS = 60;
+  function traceCanvas(canvas) {
+    const r = canvas.getBoundingClientRect();
+    const W = Math.min(canvas.width, 4000);
+    const H = Math.min(canvas.height, 2000);
+    if (!W || !H || !r.width || !r.height) return { reason: "blank" };
+    let ctx;
+    const columns = [];
+    try {
+      const copy = document.createElement("canvas");
+      copy.width = W;
+      copy.height = H;
+      ctx = copy.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(canvas, 0, 0);
+      for (let c = 0; c < TRACE_COLUMNS; c++) {
+        const x = Math.min(W - 1, Math.round(W * (0.02 + (0.96 * c) / (TRACE_COLUMNS - 1))));
+        columns.push({ x, data: ctx.getImageData(x, 0, 1, H).data });
+      }
+    } catch {
+      return { reason: "unreadable" };
+    }
+    // The background: the commonest colour (transparent counts as one).
+    const key = (d, i) => (d[i + 3] < 100 ? -1 : ((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4));
+    const counts = new Map();
+    for (const { data } of columns) for (let i = 0; i < data.length; i += 4) {
+      const k = key(data, i);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    const bg = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const unpack = (k) => [((k >> 8) & 15) * 16 + 8, ((k >> 4) & 15) * 16 + 8, (k & 15) * 16 + 8];
+    const bgRgb = bg < 0 ? null : unpack(bg);
+    const near = (d, i, rgb, tol) => Math.abs(d[i] - rgb[0]) + Math.abs(d[i + 1] - rgb[1]) + Math.abs(d[i + 2] - rgb[2]) <= tol;
+    // Candidate colours: in at least half the columns, not the background.
+    const seen = new Map();
+    columns.forEach(({ data }, c) => {
+      for (let i = 0; i < data.length; i += 4) {
+        const k = key(data, i);
+        if (k < 0 || k === bg || (bgRgb && near(data, i, bgRgb, 36))) continue;
+        let s = seen.get(k);
+        if (!s) seen.set(k, (s = { cols: new Set(), n: 0, sum: [0, 0, 0] }));
+        s.cols.add(c);
+        s.n += 1;
+        s.sum[0] += data[i];
+        s.sum[1] += data[i + 1];
+        s.sum[2] += data[i + 2];
+      }
+    });
+    const candidates = [...seen.values()].filter((s) => s.cols.size >= TRACE_COLUMNS * 0.5).sort((a, b) => b.cols.size - a.cols.size || b.n - a.n).slice(0, 8);
+    if (!candidates.length) return { reason: "blank" };
+    const thick = Math.max(8 * (H / r.height), H * 0.06);
+    const traces = candidates.map((s) => {
+      const rgb = s.sum.map((v) => v / s.n);
+      // Each column's runs of this colour (thin ones only: thick ones are bars or filled areas).
+      const runs = columns.map(({ data }) => {
+        const out = [];
+        let start = -1;
+        for (let y = 0; y <= H; y++) {
+          const on = y < H && data[y * 4 + 3] >= 100 && near(data, y * 4, rgb, 90);
+          if (on && start < 0) start = y;
+          if (!on && start >= 0) {
+            if (y - start <= thick) out.push({ y: (start + y - 1) / 2, bottom: y - 1 });
+            start = -1;
+          }
+        }
+        return out;
+      });
+      // Followed from a column with a single run, both ways, taking the run nearest the last.
+      const ys = new Array(TRACE_COLUMNS).fill(null);
+      const bottoms = new Array(TRACE_COLUMNS).fill(null);
+      const seed = runs.findIndex((list) => list.length === 1);
+      if (seed < 0) return null;
+      for (const step of [1, -1]) {
+        let prev = runs[seed][0].y;
+        for (let c = seed; c >= 0 && c < TRACE_COLUMNS; c += step) {
+          if (!runs[c].length) continue;
+          const run = runs[c].reduce((a, b) => (Math.abs(b.y - prev) < Math.abs(a.y - prev) ? b : a));
+          ys[c] = run.y;
+          bottoms[c] = run.bottom;
+          prev = run.y;
+        }
+      }
+      const got = ys.map((y, c) => [c, y]).filter(([, y]) => y != null);
+      const coverage = got.length / TRACE_COLUMNS;
+      let jumps = 0;
+      for (let i = 1; i < got.length; i++) if (Math.abs(got[i][1] - got[i - 1][1]) > H * 0.3) jumps += 1;
+      const range = Math.max(...got.map(([, y]) => y)) - Math.min(...got.map(([, y]) => y));
+      // Volume bars stand on a baseline: their bottoms line up.
+      const bs = bottoms.filter((b) => b != null).sort((a, b) => a - b);
+      const median = bs[Math.floor(bs.length / 2)];
+      const onBaseline = bs.filter((b) => Math.abs(b - median) <= 2 * (H / r.height)).length / Math.max(1, bs.length);
+      const grey = Math.max(...rgb) - Math.min(...rgb) < 24;
+      const flat = range < H * 0.04;
+      const score = flat || onBaseline > 0.6 ? 0 : coverage * Math.max(0, 1 - jumps / 6) * Math.min(1, range / (H * 0.15)) * (grey ? 0.7 : 1);
+      return { ys, coverage, jumps, score, rgb };
+    }).filter((t) => t && t.score > 0).sort((a, b) => b.score - a.score);
+    if (!traces.length) return { reason: "blank" };
+    const best = traces[0];
+    // Two different lines as good as each other: no telling which is the price.
+    const differ = (a, b) => {
+      const both = a.ys.map((y, c) => [y, b.ys[c]]).filter(([p, q]) => p != null && q != null);
+      return !both.length || both.reduce((s, [p, q]) => s + Math.abs(p - q), 0) / both.length > H * 0.05;
+    };
+    if (traces.slice(1).some((t) => t.score >= best.score * 0.85 && differ(best, t))) return { reason: "several lines" };
+    if (best.coverage < 0.7 || best.jumps > 3) return { reason: "broken" };
+    const sx = r.width / canvas.width;
+    const sy = r.height / canvas.height;
+    const points = [];
+    best.ys.forEach((y, c) => {
+      if (y != null) points.push({ x: r.left + scrollX + (columns[c].x + 0.5) * sx, y: r.top + scrollY + (y + 0.5) * sy });
+    });
+    return { points, colour: `rgb(${best.rgb.map((v) => Math.round(v)).join(", ")})` };
+  }
+
+  // The fallback: a gentle arc across the top third of the chart's box.
+  function chartArc(r, count = 7) {
+    const points = [];
     for (let i = 0; i < count - 1; i++) {
       const t = (i + 0.5) / (count - 1);
       points.push({ x: r.left + scrollX + r.width * (0.08 + 0.84 * t), y: r.top + scrollY + r.height / 3 - Math.sin(Math.PI * t) * r.height * 0.12 });
     }
     return points;
+  }
+
+  // The frog's ride along the chart: { kind: "svg" | "canvas" (the line traced) | "arc" (the
+  // fallback), reason (why the fallback), line (the points followed), landings (document
+  // coordinates, left to right: the start, the turning points, the end; at most RIDE_MAX), flat
+  // (px: a smaller rise or fall between landings counts as flat) }.
+  function chartRide(chart) {
+    const r = chart.el.getBoundingClientRect();
+    let line = null;
+    let reason = null;
+    if (chart.kind === "svg" && chart.parts && chart.parts.every((p) => p.shape.isConnected)) {
+      try {
+        line = [];
+        for (const part of chart.parts) {
+          const total = part.shape.getTotalLength();
+          const pts = svgSamples(part.shape, Math.max(60, Math.min(600, Math.round(total / 1.5))));
+          if (part.reversed) pts.reverse();
+          line.push(...pts);
+        }
+        if (!line.length || !line.every((p) => p.x >= r.left + scrollX - 2 && p.x <= r.right + scrollX + 2 && p.y >= r.top + scrollY - 2 && p.y <= r.bottom + scrollY + 2)) {
+          line = null;
+          reason = "line outside the chart";
+        }
+      } catch {
+        line = null;
+        reason = "line unreadable";
+      }
+    } else if (chart.kind === "canvas") {
+      for (const layer of chart.layers || [chart.el]) {
+        const t = traceCanvas(layer);
+        if (t.points) {
+          line = t.points;
+          reason = null;
+          break;
+        }
+        reason = reason && reason !== "blank" ? reason : t.reason;
+      }
+    } else {
+      reason = "not a line chart";
+    }
+    if (!line) return { kind: "arc", reason, line: null, landings: chartArc(r), flat: Infinity };
+    const ys = line.map((p) => p.y);
+    const range = Math.max(...ys) - Math.min(...ys);
+    const idx = turningPoints(ys, Math.max(3, range * 0.04), RIDE_MAX);
+    return { kind: chart.kind, reason: null, line, landings: idx.map((i) => ({ x: line[i].x, y: line[i].y })), turning: idx, flat: Math.max(2, range * 0.03) };
   }
 
   // DOM ranges for [start, end) of an element's text (its text nodes, in order).
@@ -1162,7 +1438,7 @@
     STATS, ORDER,
     parseNumber, parsePercent, parseRange, parseDate, digitsValue, readValue, statFor, tokens, identity, directionOf,
     historyStats, contextLines, wordingProblem, ADVICE,
-    read, readStats, findHistory, findChart, chartPoints, rangesIn,
+    read, readStats, findHistory, findChart, chartRide, traceCanvas, turningPoints, rangesIn, RIDE_MAX,
     facts, summaryOf, sourceLines, capturedText, isCalculated,
     priceText, percentText, countText, dayText,
   };

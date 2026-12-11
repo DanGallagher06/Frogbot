@@ -2,14 +2,21 @@
 test-pages/crypto.html (a fictional coin, Padcoin). Everything on them is made up.
 
 The stock page has its stats in four layouts (a table, a definition list, a grid of label and value
-elements, and "label value" rows), an SVG price chart, and a 30-row price history table (newest
-first, with a dividend line and an adjusted close column). The coin page has a canvas chart, stats
+elements, and "label value" rows), an SVG price chart (the closes as a line, with a shaded area,
+grid lines, volume bars, a dashed previous-close line and axis labels), and a 30-row price history
+table (newest first, with a dividend line and an adjusted close column). For the chart ride (step
+27) the page can swap its SVG chart for a canvas: quote.html?chart=canvas draws the same chart on a
+canvas (at twice the resolution); ?chart=two draws two equally strong lines, ?chart=blank leaves
+the canvas empty, ?chart=tainted draws the chart and then a local image (so the canvas can't be
+read), and ?chart=none removes the chart. ?late=MS builds the page's content MS milliseconds after
+loading (as pages that draw their quote with scripts do), for Trade Analysis's wait for the price. The coin page has a canvas chart, stats
 in a grid, and a 14-row history (oldest first, prices written with $ and commas, volume as "$32.6B").
 
 Usage: python tools/build_quote_pages.py   (rewrites both pages; standard library only)
 """
 
 import datetime
+import json
 import pathlib
 import random
 
@@ -65,12 +72,31 @@ def stock_page():
             f'      <tr><td>{r["day"].strftime("%b")} {r["day"].day}, {r["day"].year}</td><td>{r["open"]:.2f}</td><td>{r["high"]:.2f}</td>'
             f'<td>{r["low"]:.2f}</td><td>{r["close"]:.2f}</td><td>{r["adj"]:.2f}</td><td>{r["volume"]:,}</td></tr>'
         )
-    # The chart: the closes as a line (oldest left), with a shaded area under it.
+    # The chart: the closes as a line (oldest left, y 20 to 200), with a shaded area under it, grid
+    # lines (one path), volume bars below (one filled path), a dashed previous-close line and axis
+    # labels: everything but the line is for the ride to ignore.
     lo = min(r["low"] for r in rows) - 1
     hi = max(r["high"] for r in rows) + 1
-    pts = [(20 + i * (600 / (len(rows) - 1)), 20 + (hi - r["close"]) / (hi - lo) * 200) for i, r in enumerate(rows)]
+    step = 570 / (len(rows) - 1)
+    pts = [(20 + i * step, 20 + (hi - r["close"]) / (hi - lo) * 180) for i, r in enumerate(rows)]
     line = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
-    area = f"M{pts[0][0]:.1f},220 L" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + f" L{pts[-1][0]:.1f},220 Z"
+    area = f"M{pts[0][0]:.1f},200 L" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + f" L{pts[-1][0]:.1f},200 Z"
+    grid_ys = [20, 65, 110, 155, 200]
+    grid = " ".join(f"M20,{y} H590" for y in grid_ys)
+    vmax = max(r["volume"] for r in rows)
+    bars = [(x - 6, 256 - r["volume"] / vmax * 44) for (x, _), r in zip(pts, rows)]
+    volume = " ".join(f"M{x:.1f},256 V{top:.1f} H{x + 12:.1f} V256 Z" for x, top in bars)
+    prev_y = 20 + (hi - rows[-2]["close"]) / (hi - lo) * 180
+    price_labels = [(y, hi - (y - 20) / 180 * (hi - lo)) for y in grid_ys[::2]]
+    date_labels = [(pts[i][0], f'{rows[i]["day"].strftime("%b")} {rows[i]["day"].day}') for i in (0, 15, 29)]
+    labels = "\n".join(
+        [f'      <text x="596" y="{y + 4:.0f}">{v:.0f}</text>' for y, v in price_labels]
+        + [f'      <text x="{x:.0f}" y="274" text-anchor="middle">{t}</text>' for x, t in date_labels]
+    )
+    chart_data = json.dumps({
+        "pts": [[round(x, 1), round(y, 1)] for x, y in pts], "grid": grid_ys, "bars": [[round(x, 1), round(t, 1)] for x, t in bars],
+        "prev": round(prev_y, 1), "prices": [[y, f"{v:.0f}"] for y, v in price_labels], "dates": [[round(x), t] for x, t in date_labels],
+    })
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -115,10 +141,16 @@ def stock_page():
     <p class="exch">NasdaqGS · Currency in USD</p>
     <div class="quote-head"><span class="big-price">185.20</span><span class="chg">+1.24 (+0.67%)</span></div>
     <p class="when">At close: 4:00 PM EST, Nov 13, 2026</p>
-    <svg class="chart" width="640" height="240" viewBox="0 0 640 240" role="img" aria-label="Price chart, 30 days">
-      <path d="{area}" fill="#e3f1e8" stroke="none"/>
-      <polyline points="{line}" fill="none" stroke="#157a3c" stroke-width="2"/>
-      <line x1="20" y1="220" x2="620" y2="220" stroke="#c9cdd1"/>
+    <svg class="chart" width="640" height="280" viewBox="0 0 640 280" role="img" aria-label="Price chart, 30 days">
+      <path class="grid" d="{grid}" fill="none" stroke="#e6e8ea"/>
+      <path class="area" d="{area}" fill="#e3f1e8" stroke="none"/>
+      <path class="volume" d="{volume}" fill="#d5dde4" stroke="#c2ccd5"/>
+      <path class="prev-close" d="M20,{prev_y:.1f} H590" fill="none" stroke="#8a949e" stroke-dasharray="4 3"/>
+      <polyline class="price-line" points="{line}" fill="none" stroke="#157a3c" stroke-width="2"/>
+      <line x1="20" y1="257" x2="590" y2="257" stroke="#c9cdd1"/>
+      <g class="axis" fill="#5c6670" font-size="11" font-family="system-ui, sans-serif">
+{labels}
+      </g>
     </svg>
     <section class="stats" aria-label="Key statistics">
       <table class="summary">
@@ -161,6 +193,75 @@ def stock_page():
     <p>Pondweed Group, Inc. makes pond liners, pumps and planting baskets for garden ponds, and sells them through garden centres and its own online shop. The company was founded in 1994 and is based in the fictional town of Pond City.</p>
   </article>
 </main>
+<script>
+  // Content built late (?late=MS): the article is taken out at once and put back MS later.
+  (() => {{
+    const late = Number(new URLSearchParams(location.search).get("late"));
+    if (!late) return;
+    const article = document.querySelector("article");
+    const parent = article.parentNode;
+    article.remove();
+    setTimeout(() => parent.appendChild(article), late);
+  }})();
+  // Test variants of the chart (Frogbot's chart ride): ?chart=canvas | two | blank | tainted | none.
+  (() => {{
+    const variant = new URLSearchParams(location.search).get("chart");
+    if (!variant) return;
+    const svg = document.querySelector("svg.chart");
+    if (variant === "none") return svg.remove();
+    const data = {chart_data};
+    const canvas = document.createElement("canvas");
+    canvas.className = "chart";
+    canvas.width = 1280;
+    canvas.height = 560;
+    canvas.style.width = "640px";
+    canvas.style.height = "280px";
+    canvas.setAttribute("aria-label", "Price chart, 30 days");
+    svg.replaceWith(canvas);
+    window.__chartPoints = data.pts;
+    if (variant === "blank") return;
+    const c = canvas.getContext("2d");
+    c.scale(2, 2);
+    c.fillStyle = "#fff";
+    c.fillRect(0, 0, 640, 280);
+    c.strokeStyle = "#e6e8ea";
+    c.lineWidth = 1;
+    for (const y of data.grid) {{ c.beginPath(); c.moveTo(20, y + 0.5); c.lineTo(590, y + 0.5); c.stroke(); }}
+    c.fillStyle = "#e3f1e8";
+    c.beginPath();
+    c.moveTo(data.pts[0][0], 200);
+    for (const [x, y] of data.pts) c.lineTo(x, y);
+    c.lineTo(data.pts[data.pts.length - 1][0], 200);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#d5dde4";
+    for (const [x, top] of data.bars) c.fillRect(x, top, 12, 256 - top);
+    c.strokeStyle = "#8a949e";
+    c.setLineDash([4, 3]);
+    c.beginPath(); c.moveTo(20, data.prev); c.lineTo(590, data.prev); c.stroke();
+    c.setLineDash([]);
+    const stroke = (pts, colour) => {{
+      c.strokeStyle = colour;
+      c.lineWidth = 2;
+      c.lineJoin = "round";
+      c.beginPath();
+      pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.stroke();
+    }};
+    stroke(data.pts, "#157a3c");
+    if (variant === "two") stroke(data.pts.map(([x, y]) => [x, 220 - y]), "#2a5bd7");
+    c.fillStyle = "#5c6670";
+    c.font = "11px system-ui, sans-serif";
+    for (const [y, t] of data.prices) c.fillText(t, 596, y + 4);
+    c.textAlign = "center";
+    for (const [x, t] of data.dates) c.fillText(t, x, 274);
+    if (variant === "tainted") {{
+      const img = new Image();
+      img.onload = () => c.drawImage(img, 600, 230, 16, 16);
+      img.src = "../assets/icon-16.png";
+    }}
+  }})();
+</script>
 </body>
 </html>
 """

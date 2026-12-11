@@ -569,7 +569,7 @@
     const head = el("header", "phead");
     const icon = el("span", "icon");
     icon.setAttribute("aria-hidden", "true");
-    icon.innerHTML = kit.FACE_SVG;
+    Frogbot.setArt(icon, kit.FACE_SVG);
     const titles = el("div", "ptitles");
     const page = options.page || {};
     // The company (its name shrinks, never its ticker), or "Frogbot".
@@ -588,7 +588,7 @@
     if (coverage) titles.appendChild(el("p", "pcoverage", Facts.coverageLine(coverage)));
     const collapse = el("button", "hbtn collapse");
     collapse.type = "button";
-    collapse.innerHTML = COLLAPSE_SVG;
+    Frogbot.setArt(collapse, COLLAPSE_SVG);
     collapse.title = "Back to the small card (Esc)";
     collapse.setAttribute("aria-label", "Back to the small card");
     collapse.addEventListener("click", () => kit.collapse());
