@@ -1,6 +1,7 @@
 """Run tests/run-tests.html in headless Edge or Chrome and print the results for the
 development set (tests/detect-cases.js), the scoring cases (tests/score-cases.js), the
-fact cases (tests/facts-cases.js) and the held-out set (tests/holdout-cases.js).
+fact cases (tests/facts-cases.js), the summary cases (tests/summary-cases.js), the Trade
+Analysis cases (tests/quote-cases.js) and the held-out set (tests/holdout-cases.js).
 
 Usage (from anywhere):  python tools/run_tests.py
 Set FROGBOT_BROWSER to a browser executable to override the automatic search.
@@ -64,6 +65,8 @@ def main() -> None:
     print()
     failed |= report_summary(results["summary"])
     print()
+    failed |= report_summary(results["quote"], "Trade Analysis (tests/quote-cases.js)")
+    print()
     held_out = results["holdout"]
     if held_out["summary"]["total"] == 0:
         print("Held-out set (tests/holdout-cases.js)")
@@ -93,10 +96,9 @@ def report_facts(results: dict) -> bool:
     return bool(results["failures"])
 
 
-def report_summary(results: dict) -> bool:
-    """Print the summary cases' results and failures. Returns True if any failed."""
+def report_summary(results: dict, title: str = "Summary (tests/summary-cases.js)") -> bool:
+    """Print a set of cases' results by kind, and the failures. Returns True if any failed."""
     s = results["summary"]
-    title = "Summary (tests/summary-cases.js)"
     print(title)
     print("=" * len(title))
     print(f"Accuracy: {s['accuracy']}%  ({s['passed']} of {s['total']} cases pass, {s['failed']} failed)")

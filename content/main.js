@@ -1,5 +1,6 @@
 // Frogbot: entry point, injected after shared/modes.js, frog.js, highlight.js, extract.js, score.js,
-// facts.js, summary.js, ai-summary.js and card.js each time "Release the frog" is clicked. The
+// facts.js, summary.js, ai-summary.js, quote.js, xlsx.js, expanded.js, trader.js and card.js each
+// time "Release the frog" is clicked. The
 // release sets the window.__frogbot* flags first (debug, AI, speed, mode, suggestions).
 // window.FrogbotRun() runs the frog once; switching modes on the card runs it again in the new mode.
 window.FrogbotRun = () => {
@@ -12,6 +13,7 @@ window.FrogbotRun = () => {
   const Summary = window.FrogbotSummary;
   const AI = window.FrogbotAI;
   const Modes = window.FrogbotModes;
+  const Quote = window.FrogbotQuote;
 
   // One run at a time: releasing again mid-run does nothing. Once a run has finished, its
   // frog, card and highlights make way for the new run.
@@ -374,7 +376,9 @@ window.FrogbotRun = () => {
     // the start spot again now that the page is still, and nudge the frog if it moved.
     const settled = startPosition(container, blocks);
     if (settled) Frogbot.placeAt(settled);
-    if (!targets.length) {
+    // Trade Analysis always ends on its card (which says when there's no quote, and can suggest
+    // a better mode for the page).
+    if (!targets.length && !trade) {
       Frogbot.say("Nothing to catch here");
       await sleep(3000);
       if (!cancelled) Frogbot.remove();
@@ -382,6 +386,8 @@ window.FrogbotRun = () => {
     }
 
     await pause(500);
+    if (trade) await catchQuote();
+    if (cancelled) return;
     let previous = null;
     for (const target of targets) {
       if (cancelled) return;
@@ -428,7 +434,7 @@ window.FrogbotRun = () => {
     if (debug) logFacts(facts);
     // With figures caught, the frog delivers the stat card; otherwise it stays at the last
     // target. Highlights stay until Escape.
-    if (facts.some((f) => !f.listed && !f.promoted)) await deliverCard();
+    if (trade || facts.some((f) => !f.listed && !f.promoted)) await deliverCard();
     // (A run that was cancelled, by Escape or a mode switch, has already said so; a new run may
     // be going.)
     if (!cancelled) window.__frogbotRunning = false;
@@ -454,6 +460,168 @@ window.FrogbotRun = () => {
     const dy = Math.max(b.top - my, 0, my - b.bottom);
     return Math.hypot(dx, dy) <= distance + 110;
   }
+
+  // ---- Trade Analysis: the chart, the quote's stats and the price history table ----
+
+  const tradeMarks = new Map(); // quote fact id -> its marks on the page
+  const revealed = new Set(); // quote fact ids shown
+  // Places every stat's marks (hidden), so each catch only has to reveal them.
+  function prepareTradeMarks() {
+    const specs = trade.marks.filter((m) => m.el.isConnected);
+    const prepared = Highlight.prepare(specs.map((m) => ({ ranges: Quote.rangesIn(m.el, m.start, m.end), type: m.type })));
+    specs.forEach((m, i) => {
+      if (!prepared[i]) return;
+      const list = tradeMarks.get(m.fact.id) || [];
+      list.push(...prepared[i]);
+      tradeMarks.set(m.fact.id, list);
+      markIndex.set(figureKey(m.fact.sources[0].blockIndex, m.fact.sources[0].matchStart), list);
+    });
+  }
+  function revealFacts(list) {
+    for (const f of list) {
+      Highlight.reveal(tradeMarks.get(f.id));
+      revealed.add(f.id);
+    }
+  }
+  const tradeFact = (key) => trade.facts.find((f) => f.trade.key === key) || null;
+  const elementOf = (f) => {
+    const m = trade.marks.find((x) => x.fact === f && x.el.isConnected);
+    return m ? m.el : null;
+  };
+
+  // Is this element in the window and within the tongue's reach of where the frog sits?
+  function inReach(el, reach) {
+    const b = el.getBoundingClientRect();
+    if (!b.width || b.top < 0 || b.bottom > innerHeight || b.left < 0 || b.right > innerWidth) return false;
+    const mouth = Frogbot.mouthPosition();
+    const mx = mouth.x - scrollX;
+    const my = mouth.y - scrollY;
+    const dx = Math.max(b.left - mx, 0, mx - b.right);
+    const dy = Math.max(b.top - my, 0, my - b.bottom);
+    return Math.hypot(dx, dy) <= reach;
+  }
+
+  // Catches figures at an element: a flick from where the frog sits if it's close, else a hop first.
+  async function catchAt(el, list, quick) {
+    if (cancelled || !el || !el.isConnected) return;
+    if (stats.hops + stats.chartHops > 0 && inReach(el, 240)) {
+      const r = el.getBoundingClientRect();
+      await Frogbot.faceTowards(r.left + scrollX + r.width / 2, r.top + scrollY + r.height / 2);
+      stats.flicksInPlace += 1;
+    } else {
+      await Frogbot.hopTo(el);
+      stats.hops += 1;
+      if (cancelled) return;
+      await pause(150, true);
+    }
+    if (cancelled) return;
+    await Frogbot.tongueTo(el, () => revealFacts(list), { quick });
+    stats.flicks += 1;
+  }
+
+  async function catchQuote() {
+    prepareTradeMarks();
+    // 1. The chart: hops along its line from left to right. Decoration only: nothing is read from
+    //    the chart, and nothing on the card refers to it. No chart, no hops.
+    if (quote.chart && quote.chart.el.isConnected) {
+      await Frogbot.scrollToShow(quote.chart.el);
+      if (cancelled) return;
+      const points = Quote.chartPoints(quote.chart);
+      for (let i = 0; i < points.length; i++) {
+        if (cancelled) return;
+        // The frog sits on the line.
+        await Frogbot.hopToPoint({ x: points[i].x, y: points[i].y - FROG_SIZE * 0.3 }, i ? { ms: 190 } : {});
+        stats.chartHops += 1;
+        if (cancelled) return;
+        await pause(i ? 40 : 160, true);
+      }
+    }
+    // 2. The price (with its change), the day's range and the 52-week range, with tongue flicks;
+    //    then the other stats in one quick flick.
+    const steps = [[tradeFact("price"), tradeFact("change")], [tradeFact("dayRange") || tradeFact("range24h")], [tradeFact("week52Range")]]
+      .map((list) => list.filter((f) => f && tradeMarks.has(f.id)))
+      .filter((list) => list.length);
+    for (const [i, list] of steps.entries()) {
+      if (cancelled) return;
+      if (i) await pause(EXTRA_FLICK_PAUSE_MS, true);
+      await catchAt(elementOf(list[0]), list, i > 0);
+    }
+    if (cancelled) return;
+    const rest = trade.facts.filter((f) => !f.trade.calc && !revealed.has(f.id) && tradeMarks.has(f.id));
+    if (rest.length) {
+      await pause(EXTRA_FLICK_PAUSE_MS, true);
+      await catchAt(elementOf(rest[0]), rest, true);
+    }
+    stats.statsCaught = revealed.size;
+    // 3. The price history table: quick flicks down it, a band of rows at a time (not one per row).
+    if (quote.history && !cancelled) await workHistory();
+    if (!cancelled) await pause(300, true);
+  }
+
+  async function workHistory() {
+    const rows = quote.history.rows.map((r) => r.el).filter((el) => el.isConnected);
+    if (!rows.length) return;
+    const bands = Math.min(5, Math.max(1, Math.ceil(rows.length / 6)));
+    const size = Math.ceil(rows.length / bands);
+    for (let b = 0; b < bands; b++) {
+      if (cancelled) return;
+      const band = rows.slice(b * size, (b + 1) * size);
+      if (!band.length) break;
+      const aim = band[Math.floor(band.length / 2)];
+      if (b > 0 && inReach(aim, 200)) {
+        const r = aim.getBoundingClientRect();
+        await Frogbot.faceTowards(r.left + scrollX + r.width / 2, r.top + scrollY + r.height / 2);
+      } else {
+        await Frogbot.hopTo(aim);
+        stats.hops += 1;
+      }
+      if (cancelled) return;
+      await Frogbot.tongueTo(aim, () => Highlight.pulse(band, { outline: reducedMotion() }), { quick: true });
+      stats.historyFlicks += 1;
+      await pause(EXTRA_FLICK_PAUSE_MS, true);
+    }
+  }
+
+  // A calculated figure was clicked: the rows it was worked out from, highlighted on the page (until
+  // another one is shown, or Frogbot closes). null clears them.
+  let explained = [];
+  function explain(f) {
+    Highlight.unmark(explained);
+    explained = [];
+    if (cancelled || !f || !f.trade || !f.trade.calc) return;
+    const rows = f.trade.calc.rows.filter((r) => r.isConnected).sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    if (!rows.length) return;
+    for (const r of rows) Highlight.mark(r);
+    explained = rows;
+    focusOn(rows[0], rows);
+  }
+
+  // Recapture (the trader card's button): reads the quote again now, with no frog animation, for
+  // pages that update live. Never automatic.
+  function recapture() {
+    if (cancelled || !trade) return;
+    Highlight.unwrap([...tradeMarks.values()].flat());
+    for (const f of trade.facts) markIndex.delete(figureKey(f.sources[0].blockIndex, f.sources[0].matchStart));
+    tradeMarks.clear();
+    revealed.clear();
+    Highlight.unmark(explained);
+    explained = [];
+    quote = Quote.read(quoteOptions);
+    capturedAt = new Date();
+    trade = Quote.facts(quote, page, {});
+    facts = [...trade.facts, ...facts.filter((f) => !f.trade)];
+    rulesSummary = Quote.summaryOf(trade.lines);
+    prepareTradeMarks();
+    revealFacts(trade.facts);
+    const wasExpanded = Card.isExpanded();
+    Card.show(facts, cardOptions({ hidden: false, recaptured: true }));
+    if (wasExpanded) Card.expand({ animate: false, remember: false, focus: false });
+    if (perched) Frogbot.placeAt(perchOn(Card.rect()));
+    stats.recaptures += 1;
+  }
+
+  // What the trader card shows beside the figures.
+  const quoteView = () => ({ exchange: quote.exchange, currency: quote.currency, time: quote.time, captured: Quote.capturedText(capturedAt), lines: trade.lines });
 
   // ---- Coverage marks (the mode's marks.coverage): a check in the margin by each block read ----
 
@@ -524,17 +692,24 @@ window.FrogbotRun = () => {
     };
   }
 
+  // The card sits above cookie bars and sticky footers; if it moves, the frog moves with it.
+  const onMove = () => perched && Frogbot.placeAt(perchOn(Card.rect()));
+  // The card's options. The rules summary first; the AI summary replaces it if (and when) it
+  // passes the checker.
+  function cardOptions(extra = {}) {
+    const summary = ai.phase === "done" && ai.summary ? ai.summary : rulesSummary;
+    return {
+      hidden: true, onClose: () => Frogbot.remove(), onJump: jumpTo, onJumpNumber: jumpToNumber, summary, ai: { ...ai }, onGetAI: getAI, page, onMove, coverage: cover,
+      mode, modes: Modes.list(), onMode: switchMode, suggestion,
+      ...(trade ? { quote: quoteView(), onExplain: explain, onRecapture: recapture } : {}),
+      ...extra,
+    };
+  }
+
   async function deliverCard() {
     if (cancelled) return;
     if (debug && rulesSummary) console.log("Frogbot: summary\n" + Summary.plainText(rulesSummary));
-    // The rules summary first; the AI summary replaces it if (and when) it passes the checker.
-    const summary = ai.phase === "done" && ai.summary ? ai.summary : rulesSummary;
-    // The card sits above cookie bars and sticky footers; if it moves, the frog moves with it.
-    const onMove = () => perched && Frogbot.placeAt(perchOn(Card.rect()));
-    Card.show(facts, {
-      hidden: true, onClose: () => Frogbot.remove(), onJump: jumpTo, onJumpNumber: jumpToNumber, summary, ai: { ...ai }, onGetAI: getAI, page, onMove, coverage: cover,
-      mode, modes: Modes.list(), onMode: switchMode, suggestion,
-    });
+    Card.show(facts, cardOptions());
     if (mode.result.view === "expanded") {
       // Straight to the expanded view (not remembered as the preferred view: that's Reader's
       // choice), then the frog hops onto its edge.
@@ -554,7 +729,7 @@ window.FrogbotRun = () => {
       // The results straight away (the card, or the expanded view if that's how it was left);
       // then the frog hops onto them.
       await Card.reveal({ animate: false });
-      await Card.restoreView({ animate: false });
+      if (mode.result.view === "card") await Card.restoreView({ animate: false });
       if (cancelled) return;
       const spot = perchOn(Card.rect());
       await Frogbot.hopToFixed(spot);
@@ -572,8 +747,9 @@ window.FrogbotRun = () => {
     if (cancelled) return;
     await Card.reveal({ origin: Frogbot.mouthPosition(), animate: !reducedMotion() });
     perched = true;
-    // Straight on to the expanded view if that's how the user last left it.
-    if (!cancelled) await Card.restoreView();
+    // Straight on to the expanded view if that's how the user last left it (modes that end on the
+    // card; the trader card is Trade Analysis's own).
+    if (!cancelled && mode.result.view === "card") await Card.restoreView();
   }
 
   // ---- The on-device AI summary ----
@@ -614,7 +790,11 @@ window.FrogbotRun = () => {
     setAI({ phase: download ? "downloading" : "writing", progress: 0 });
     AI.generate({
       sources,
-      facts,
+      facts: trade ? facts.filter((f) => !(f.trade && f.trade.key === "target")) : facts,
+      // Trade Analysis: no advice or prediction wording, and calculated figures only from Frogbot's
+      // own calculator.
+      check: trade ? { wording: Quote.wordingProblem, calculated: Quote.isCalculated } : undefined,
+      context: trade ? AI.TRADE_CONTEXT : undefined,
       signal: aiAbort.signal,
       onProgress: download ? (fraction) => setAI({ phase: fraction < 1 ? "downloading" : "writing", progress: fraction }) : undefined,
     }).then((result) => {
@@ -729,17 +909,47 @@ window.FrogbotRun = () => {
   const extractMs = performance.now() - started;
 
   const scoring = scoreAndPick(blocks);
-  const targets = fixedTargets() || scoring.targets;
-  // What the run did, for checks: hops, flicks, and targets caught without hopping.
-  const stats = { mode: mode.id, targets: targets.length, hops: 0, flicks: 0, flicksInPlace: 0 };
+  let targets = fixedTargets() || scoring.targets;
+  // What the run did, for checks: hops, flicks, and targets caught without hopping (and in Trade
+  // Analysis, its hops along the chart, the stats caught and the flicks down the history table).
+  const stats = { mode: mode.id, targets: targets.length, hops: 0, flicks: 0, flicksInPlace: 0, chartHops: 0, statsCaught: 0, historyFlicks: 0, recaptures: 0 };
   window.__frogbotStats = stats;
   // One record per caught figure, the data behind the stat card (milestone 2).
   // The page's own title, structured data and dates give the facts' company, ticker and dates.
   const info = Extract.pageInfo();
-  const facts = Facts.buildFacts([...targets, ...(scoring.listed || [])], blocks, { page: info });
+  let facts = Facts.buildFacts([...targets, ...(scoring.listed || [])], blocks, { page: info });
   const page = { ...Facts.pageIdentity({ ...info, texts: blocks.map((b) => b.text) }), publishedDate: info.publishedDate, title: info.headline || info.title };
-  // Every number found in the extracted content, and which of them the facts caught.
+
+  // Trade Analysis (the mode's quote): the quote's stats, price history table and chart, read from
+  // the page (content/quote.js). In the text, the frog only catches the mode's sections (market
+  // figures and quote boards), never the quote's own stats or history table again.
+  const quoteOptions = mode.quote ? { history: mode.quote.history !== false, chart: mode.quote.chart !== false } : null;
+  let quote = mode.quote && Quote ? Quote.read(quoteOptions) : null;
+  let capturedAt = new Date();
+  let trade = null; // { facts, marks, lines, history } (Quote.facts)
+  const blockElement = (i) => (blocks[i] ? blocks[i].element : null);
+  if (quote) {
+    // The card names the quote: from the page's own details, else its title or heading.
+    if (!page.ticker && quote.identity.ticker) page.ticker = quote.identity.ticker;
+    if (!page.company && quote.identity.company) page.company = quote.identity.company;
+    const only = mode.catch.only;
+    const wanted = new Set(facts.filter((f) => !only || only.includes(Facts.viewSection(f))).flatMap((f) => f.sources.map((s) => s.blockIndex)));
+    const keep = (t) => !quote.covers(t.element) && t.units.some((u) => (u.blockIndexes || []).some((i) => wanted.has(i)));
+    const others = targets.filter((t) => !keep(t)).map((t) => ({ ...t, listed: true }));
+    targets = targets.filter(keep);
+    facts = Facts.buildFacts([...targets, ...others, ...(scoring.listed || [])], blocks, { page: info }).filter((f) => !quote.covers(blockElement(f.blockIndex)));
+    trade = Quote.facts(quote, page, {});
+    facts = [...trade.facts, ...facts];
+    stats.targets = targets.length;
+    if (debug) console.log("Frogbot: the quote", quote, trade);
+  }
+  // Every number found in the extracted content, and which of them the facts caught (in Trade
+  // Analysis, the quote's own stats and table count as caught).
   const cover = Facts.coverage(scoring.units, facts);
+  if (quote) {
+    for (const x of cover.numbers) if (!x.factId && quote.covers(blockElement(x.blockIndex))) x.factId = "quote";
+    cover.others = cover.numbers.filter((x) => !x.factId);
+  }
   // What kind of page this is, and a better mode for it if one exists (never switched to
   // automatically; the card offers it). Suggestions can be turned off on the options page.
   const pageType = Extract.detectPageType({ blocks, info, identity: page });
@@ -747,14 +957,18 @@ window.FrogbotRun = () => {
   const suggestion = suggested ? { mode: suggested, pageType: pageType.type, typeName: Modes.PAGE_TYPE_NAMES[pageType.type] || pageType.type } : null;
   stats.pageType = pageType.type;
   if (debug) console.log(`Frogbot: ${mode.name} mode; this looks like a ${pageType.type} page`, pageType.signals);
-  // The rules summary, and the sentences and rows the AI summary is written from (page order).
-  const rulesSummary = Summary.rulesSummary(facts);
+  // The rules summary, and the sentences and rows the AI summary is written from (page order). In
+  // Trade Analysis, the summary is its context lines, and the AI also reads the quote's stat lines.
+  let rulesSummary = trade ? Quote.summaryOf(trade.lines) : Summary.rulesSummary(facts);
   // (Not reconciliation table rows: their figures stay out of the summary.)
-  const sources = targets
-    .flatMap((t) => t.units)
-    .filter((u) => !u.tableReconciliation)
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-    .map((u) => u.text);
+  const sources = [
+    ...(trade ? Quote.sourceLines(trade.facts) : []),
+    ...targets
+      .flatMap((t) => t.units)
+      .filter((u) => !u.tableReconciliation)
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+      .map((u) => u.text),
+  ];
 
   Frogbot.show(startPosition(container, blocks));
   setUpMarks();

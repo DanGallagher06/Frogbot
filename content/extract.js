@@ -1043,7 +1043,32 @@
 
   // Column headers of a quote board, and the labels of a quote page's price statistics.
   const QUOTE_HEADER = /^(?:symbol|ticker|name|last(?: price)?|price|chg|change|% ?chg|% ?change|change ?%|volume|vol|mkt cap|market cap|open|high|low|prev(?:ious)? close|bid|ask|52[- ]?(?:wk|week)(?: range| high| low)?|day'?s range|avg\.? vol(?:ume)?)$/i;
-  const PRICE_STAT = /\b(?:previous close|prev\. close|day'?s range|52[- ]week range|52[- ]wk range|market cap|avg\.? volume|average volume|bid|ask|p\/e ratio|pe ratio \(ttm\)|eps \(ttm\)|beta|dividend (?:&|and) yield|1y target est)\b/gi;
+  const PRICE_STAT = /\b(?:previous close|prev\. close|day'?s range|52[- ]week range|52[- ]wk range|market cap|avg\.? volume|average volume|bid|ask|p\/e ratio|pe ratio \(ttm\)|eps \(ttm\)|beta|dividend (?:&|and) yield|1y target est|circulating supply|all[- ]time high|24h (?:high|low|range|volume)|volume \(24h\))\b/gi;
+  // A quote page's key stat labels written on their own (in a stats table, list or grid), and a
+  // price history table's columns (step 26).
+  const STAT_LABEL = /^(?:prev(?:ious|\.)?\s*close|open|day'?s\s+range|52[\s-]*(?:week|wk)\.?\s+(?:range|high|low)|(?:avg\.?|average)\s*vol(?:ume|\.)?(?:\s*\(.{1,8}\))?|volume(?:\s*\(24h\))?|market\s+cap(?:\s*\(.{1,10}\))?|p\/?e\s+ratio(?:\s*\(ttm\))?|eps\s*\(ttm\)|beta(?:\s*\(.{1,12}\))?|(?:forward\s+)?dividend\s*(?:&|and)\s*yield|bid|ask|(?:circulating|total|max\.?|maximum)\s+supply|all[\s-]time (?:high|low)|fully diluted valuation|fdv|24h\s+(?:high|low|volume|range))$/i;
+  function statLabelCount() {
+    const seen = new Set();
+    let checked = 0;
+    for (const el of document.querySelectorAll("td, dt, span, div, li, label, p, small, strong")) {
+      if (++checked > 8000) break;
+      if (el.children.length || el.closest("thead, [data-frogbot]")) continue;
+      const t = collapse(el.textContent || "").replace(/[:*]+$/, "");
+      if (t.length <= 40 && STAT_LABEL.test(t)) seen.add(t.toLowerCase());
+    }
+    return seen.size;
+  }
+  const HISTORY_COLUMNS = [/^date$/i, /^high\b/i, /^low\b/i, /^(?:close|adj\.? close|close price)\b/i];
+  function hasHistoryTable() {
+    for (const table of document.querySelectorAll("table")) {
+      const head = table.querySelector("thead tr") || table.querySelector("tr");
+      if (!head) continue;
+      const cells = [...head.children].map((c) => collapse(c.textContent || "").replace(/\*+$/, ""));
+      if (HISTORY_COLUMNS.every((re) => cells.some((c) => re.test(c)))) return true;
+    }
+    return false;
+  }
+
   // A company announcing its own results, production or deliveries.
   const RESULTS_HEADLINE = /\b(?:reports?|announces?|posts?|delivers?)\b[^.]{0,80}\b(?:results|quarter|half|year|earnings|production|deliveries|revenue)\b|\b(?:(?:first|second|third|fourth)[- ]quarter|q[1-4]|full[- ]year|half[- ]year|interim|annual|fiscal(?: year)?)\b[^.]{0,40}\bresults\b|\bresults\b[^.]{0,30}\b(?:for|of)\b[^.]{0,30}\b(?:quarter|year|half)\b|\bproduction(?:,| and) deliveries\b/i;
   const RELEASE_TEXT = /\bforward[- ]looking statements\b|\b(?:press|news) release\b|\binvestor relations\b|\bconference call\b|\bearnings (?:call|webcast)\b/i;
@@ -1099,6 +1124,8 @@
       }
     }
     const priceStats = new Set((allText.match(PRICE_STAT) || []).map((m) => m.toLowerCase())).size;
+    const statLabels = statLabelCount();
+    const historyTable = hasHistoryTable();
     const proseWords = blocks.filter((b) => b.type === "paragraph").reduce((n, b) => n + b.text.split(/\s+/).length, 0);
 
     // News: article metadata.
@@ -1124,11 +1151,12 @@
     const irResults = /investor relations/i.test(info.title || "") && /\bresults\b/i.test(headline);
     const article = Boolean(document.querySelector("article"));
 
-    const signals = { edgar, docType, exhibit, xbrl, filingWords, quoteTables, quoteRows, priceStats, proseWords, newsMeta, byline, company, resultsHeadline, resultsOpening, releaseText, irResults, article, wiki: Boolean(info.wiki) };
+    const signals = { edgar, docType, exhibit, xbrl, filingWords, quoteTables, quoteRows, priceStats, statLabels, historyTable, proseWords, newsMeta, byline, company, resultsHeadline, resultsOpening, releaseText, irResults, article, wiki: Boolean(info.wiki) };
     let type = "other";
     if (info.wiki) type = "other";
     else if (filing) type = "filing";
-    else if ((quoteTables >= 2 && quoteRows >= 2 * Math.max(1, proseWords / 100)) || (priceStats >= 4 && proseWords < 400)) type = "quote";
+    else if ((quoteTables >= 2 && quoteRows >= 2 * Math.max(1, proseWords / 100)) || (priceStats >= 4 && proseWords < 400) ||
+      (statLabels >= 5 && proseWords < 400) || (historyTable && proseWords < 600)) type = "quote";
     // A company's own results (its name or ticker with results wording, or a results headline on a
     // page with no news metadata), not a news story about them.
     else if (irResults || ((company && (resultsHeadline || (resultsOpening && releaseText))) || (resultsHeadline && !newsMeta && !byline)) && !(newsMeta && !releaseText)) type = "release";

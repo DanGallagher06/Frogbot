@@ -29,6 +29,7 @@
 
   // Whole element (block or table row).
   function mark(element) {
+    remember(element);
     if (!marked.has(element)) marked.set(element, element.getAttribute("class"));
     element.classList.add("frogbot-hl");
   }
@@ -76,10 +77,25 @@
     return els;
   }
 
+  // An element's class attribute before Frogbot first added a class of its own to it. An element
+  // can be pulsed and marked at once (a price history row worked down, then explained), so each
+  // one's "original" may hold the other's class: the attribute is restored from this when the last
+  // Frogbot class goes.
+  const originals = new WeakMap();
+  const ownClass = (el) => [...el.classList].some((c) => c.startsWith("frogbot-"));
+  function remember(el) {
+    if (!originals.has(el) && !ownClass(el)) originals.set(el, el.getAttribute("class"));
+  }
+
   // Puts an element's class attribute back exactly (including "no attribute") once our
   // class is removed, unless the page has changed the classes meanwhile.
   function restoreClass(el, original, cls) {
     el.classList.remove(cls);
+    if (ownClass(el)) return; // another Frogbot class is still on: restored when that one goes
+    if (originals.has(el)) {
+      original = originals.get(el);
+      originals.delete(el);
+    }
     const tokens = (s) => (s || "").split(/\s+/).filter(Boolean).join(" ");
     if (original === null && !el.classList.length) el.removeAttribute("class");
     else if (original !== null && tokens(el.getAttribute("class")) === tokens(original)) {
@@ -98,6 +114,7 @@
         clearTimeout(current.timer);
         el.classList.remove("frogbot-pulse", "frogbot-outline");
       }
+      remember(el);
       const original = current ? current.original : el.getAttribute("class");
       void el.offsetWidth; // restart the animation
       el.classList.add(cls);
@@ -117,6 +134,31 @@
       restoreClass(el, original, "frogbot-outline");
     }
     pulses.clear();
+  }
+
+  // Takes these marks away now (Trade Analysis's Recapture rereads the stats), merging the text
+  // they split back together.
+  function unwrap(els) {
+    const parents = new Set();
+    for (const el of els || []) {
+      if (!marks.has(el)) continue;
+      marks.delete(el);
+      const parent = el.parentNode;
+      if (!parent) continue;
+      while (el.firstChild) parent.insertBefore(el.firstChild, el);
+      parent.removeChild(el);
+      parents.add(parent);
+    }
+    for (const parent of parents) parent.normalize();
+  }
+
+  // Takes frogbot-hl off these elements, restoring their class attribute exactly.
+  function unmark(els) {
+    for (const el of els || []) {
+      if (!marked.has(el)) continue;
+      restoreClass(el, marked.get(el), "frogbot-hl");
+      marked.delete(el);
+    }
   }
 
   function clearAll() {
@@ -139,5 +181,5 @@
     marked.clear();
   }
 
-  window.FrogbotHighlight = { mark, prepare, reveal, markNumber, pulse, endPulses, clearAll };
+  window.FrogbotHighlight = { mark, unmark, prepare, reveal, unwrap, markNumber, pulse, endPulses, clearAll };
 })();

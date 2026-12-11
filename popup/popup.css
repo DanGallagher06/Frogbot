@@ -69,15 +69,16 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 .hint { margin: 6px 0 0; color: var(--muted); font-size: 12px; text-align: center; }
 
-/* The mode switcher (step 25): a radio group; the selected mode filled in the deep green. */
-.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 6px; }
+/* The mode switcher (step 25): a radio group; the selected mode filled in the deep green.
+   One per row (step 26: three modes don't fit side by side at the popup's width). */
+.modes { display: grid; grid-template-columns: 1fr; gap: 5px; }
 .modes .mode {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  justify-content: flex-start;
+  gap: 8px;
   width: auto;
-  padding: 7px 8px;
+  padding: 6px 10px;
   border: 1px solid var(--accent);
   border-radius: 8px;
   background: transparent;

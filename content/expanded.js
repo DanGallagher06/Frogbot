@@ -679,7 +679,9 @@
     // The mode's sections (all of them unless it names some, in its order).
     const wanted = options.mode && options.mode.catch && options.mode.catch.groups;
     const viewGroups = Facts.viewGroups(facts);
-    const groups = wanted ? wanted.map((key) => viewGroups.find((g) => g.key === key)).filter(Boolean) : viewGroups;
+    // The mode's own names for sections (Trade Analysis: "Market figures in the text").
+    const sectionNames = (options.mode && options.mode.result && options.mode.result.sectionTitles) || {};
+    const groups = (wanted ? wanted.map((key) => viewGroups.find((g) => g.key === key)).filter(Boolean) : viewGroups).map((g) => (sectionNames[g.key] ? { ...g, title: sectionNames[g.key] } : g));
     const all = groups.flatMap((g) => g.facts);
     // Numbers no fact caught, as rows of their own (named by the words before them), shown with
     // "Show all numbers" in a last section grouped by type.
@@ -789,6 +791,20 @@
     }
     function sourceBlock(f) {
       const box = el("div", "r-source");
+      // A calculated figure (Trade Analysis): how it was worked out, and the rows it used.
+      if (f.trade && f.trade.calc) {
+        box.appendChild(el("p", "r-where", f.trade.calc.note));
+        box.appendChild(el("p", "r-quote r-formula", f.trade.calc.formula));
+        const rowsBtn = el("button", "btn primary show", "Show the rows");
+        rowsBtn.type = "button";
+        rowsBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          kit.jump(f);
+        });
+        box.appendChild(rowsBtn);
+        box.addEventListener("click", (event) => event.stopPropagation());
+        return box;
+      }
       const quote = el("p", "r-quote");
       const text = String(f.sentence || "").replace(/\s+/g, " ").trim();
       const raw = String(f.raw || "").replace(/\s+/g, " ");

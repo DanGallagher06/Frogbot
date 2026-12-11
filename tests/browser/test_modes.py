@@ -62,6 +62,8 @@ TYPE_PAGES = [
     ("test page: mapping", (ROOT / "test-pages" / "mapping.html"), "release"),
     ("test page: tables", (ROOT / "test-pages" / "tables.html"), "release"),
     ("test page: news", (ROOT / "test-pages" / "news.html"), "news"),
+    ("test page: quote", (ROOT / "test-pages" / "quote.html"), "quote"),
+    ("test page: crypto", (ROOT / "test-pages" / "crypto.html"), "quote"),
     ("demo page", (ROOT / "pages" / "demo.html"), "release"),
     ("corpus: Microsoft", CORPUS / "microsoft-fy27-q1-press-release.html", "release"),
     ("corpus: Coca-Cola", CORPUS / "coca-cola-q3-2026-results.html", "release"),
@@ -72,6 +74,11 @@ TYPE_PAGES = [
     ("corpus: CNBC", CORPUS / "cnbc-stock-market-live-2026-11-17.html", "news"),
     ("corpus: Guardian", CORPUS / "guardian-anthropic-ipo.html", "news"),
     ("corpus: Yahoo", CORPUS / "yahoo-finance-markets.html", "quote"),
+    ("corpus: Yahoo META historical data", CORPUS / "Meta Platforms, Inc. (META) Stock Historical Prices & Data - Yahoo Finance.html", "quote"),
+    ("corpus: Yahoo META quote (HTML only)", CORPUS / "Meta Platforms, Inc. (META) Stock Price, News, Quote & History - Yahoo Finance.html", "quote"),
+    ("corpus: Google Finance META", CORPUS / "META $649.34 (▼ 0.28%) Meta Platforms Inc - Google Finance.html", "quote"),
+    ("corpus: Google Finance SPY", CORPUS / "State Street SPDR S&P 500 ETF Trust (SPY_ NYSEARCA) ETF Price & News - Google Finance.html", "quote"),
+    ("corpus: CoinMarketCap BTC", CORPUS / "Bitcoin price today, BTC to USD live price, marketcap and chart _ CoinMarketCap.html", "quote"),
     ("corpus: MarketWatch", CORPUS / "The S&P 500 is testing a key technical floor. Is it time to buy, or brace for a bear market_ - MarketWatch.html", "news"),
     ("corpus: OneFootball", CORPUS / "onefootball-portugal-wales.html", "news"),
     ("saved: Forbes on Anthropic", LOCAL / "forbes-anthropic.html", "news"),
@@ -147,7 +154,8 @@ def page_type_checks(d):
         if not path.exists():
             skip(f"page type: {name}: saved copy not found ({path.name})")
             continue
-        no_scripts = "Alphabet" in path.name
+        # (A saved "HTML only" copy's scripts navigate away from it, so it's read as saved.)
+        no_scripts = "Alphabet" in path.name or "Quote & History" in path.name
         if no_scripts:
             d.execute_cdp_cmd("Emulation.setScriptExecutionDisabled", {"value": True})
         get(d, path.as_uri())
@@ -348,7 +356,7 @@ def menu_checks(d, scheme):
       return {{ open: !menu.hidden, items: [...menu.querySelectorAll('[role=menuitemradio]')].map(b => [b.dataset.mode, b.getAttribute('aria-checked')]),
         focus: r.activeElement && r.activeElement.dataset.mode, expanded: r.querySelector('.card .mode-pick').getAttribute('aria-expanded') }}""")
     report(f"mode menu ({scheme}): opens with every mode, the current one checked and focused",
-           m["open"] and m["items"] == [["reader", "true"], ["analyst", "false"]] and m["focus"] == "reader" and m["expanded"] == "true", json.dumps(m))
+           m["open"] and m["items"] == [["reader", "true"], ["analyst", "false"], ["trade", "false"]] and m["focus"] == "reader" and m["expanded"] == "true", json.dumps(m))
     time.sleep(0.2)
     shot(d, f"header-mode-menu-{scheme}")
     ActionChains(d).send_keys(Keys.ARROW_DOWN).perform()
@@ -495,7 +503,7 @@ def extension_checks():
             desc = d.execute_script("return document.getElementById('mode-desc').textContent")
             group = d.execute_script("const g = document.getElementById('modes'); return [g.getAttribute('role'), g.compareDocumentPosition(document.getElementById('release')) & 4]")
             report("popup: a radio group of modes above Release the frog, Reader selected by default",
-                   group == ["radiogroup", 4] and r == [["reader", "true", 0], ["analyst", "false", -1]], json.dumps([group, r]))
+                   group == ["radiogroup", 4] and r == [["reader", "true", 0], ["analyst", "false", -1], ["trade", "false", -1]], json.dumps([group, r]))
             report("popup: Reader's description under it", desc == "Headline figures and a quick summary.", desc)
             popup_shot(d, "popup-reader-light")
             d.execute_script("document.querySelector('#modes [data-mode=analyst]').click()")
@@ -504,7 +512,7 @@ def extension_checks():
             desc = d.execute_script("return document.getElementById('mode-desc').textContent")
             s = storage(d)
             report("popup: clicking Analyst selects it, shows its description and remembers it",
-                   r == [["reader", "false", -1], ["analyst", "true", 0]] and desc == "Every figure on the page, organised for research." and s.get("mode") == "analyst",
+                   r == [["reader", "false", -1], ["analyst", "true", 0], ["trade", "false", -1]] and desc == "Every figure on the page, organised for research." and s.get("mode") == "analyst",
                    json.dumps([r, desc, s.get("mode")]))
             colours = d.execute_script("""const s = (m) => getComputedStyle(document.querySelector(`#modes [data-mode=${m}]`));
               return [s('analyst').backgroundColor, s('analyst').color, s('reader').backgroundColor, s('reader').borderTopColor]""")

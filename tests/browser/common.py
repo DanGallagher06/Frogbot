@@ -20,6 +20,7 @@ Pages come in three kinds:
 import atexit
 import os
 import pathlib
+import signal
 import sys
 import time
 
@@ -30,7 +31,7 @@ from selenium.webdriver.edge.options import Options
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LOCAL = ROOT / "test-pages" / "local"
 SCREENS = LOCAL / "screens"  # gitignored, for screenshots worth reviewing by eye
-SCRIPTS = ("frog", "highlight", "extract", "score", "facts", "summary", "ai-summary", "xlsx", "expanded", "card", "main")  # popup.js's order
+SCRIPTS = ("frog", "highlight", "extract", "score", "facts", "summary", "ai-summary", "quote", "xlsx", "expanded", "trader", "card", "main")  # popup.js's order
 CSS = (ROOT / "content" / "frogbot.css").read_text(encoding="utf-8")
 # The mode definitions first, as shared/release.js injects them (step 25).
 MODES_JS = (ROOT / "shared" / "modes.js").read_text(encoding="utf-8")
@@ -111,6 +112,42 @@ def url(name):
     return where
 
 
+# Every browser a suite starts is shut down when the suite ends, however it ends: normally, on an
+# exception, or when it's stopped (Ctrl+C, Ctrl+Break, or terminated by tests/browser/run_all.py).
+_drivers = []
+
+
+def track(driver):
+    """Remember a WebDriver session so it's quit when the suite exits."""
+    _drivers.append(driver)
+    return driver
+
+
+def _quit_drivers():
+    while _drivers:
+        driver = _drivers.pop()
+        # Already quit by the suite (its driver process has gone): asking again only waits on a
+        # closed port, slowly on Windows.
+        service = getattr(driver, "service", None)
+        process = getattr(service, "process", None)
+        if process is None or process.poll() is not None:
+            continue
+        try:
+            driver.quit()
+        except Exception:
+            pass
+
+
+def _stopped(signum, frame):
+    sys.exit(128 + signum)  # runs the atexit hooks, so the browsers are quit
+
+
+atexit.register(_quit_drivers)
+for _name in ("SIGTERM", "SIGBREAK", "SIGINT"):
+    if hasattr(signal, _name):
+        signal.signal(getattr(signal, _name), _stopped)
+
+
 def make_driver(width=1300, height=1000, reduced=False, scheme=None, eager=True, page_timeout=45):
     options = Options()
     options.add_argument("--headless=new")
@@ -118,7 +155,7 @@ def make_driver(width=1300, height=1000, reduced=False, scheme=None, eager=True,
     options.add_argument(f"--user-agent={UA}")
     if eager:
         options.page_load_strategy = "eager"
-    driver = webdriver.Edge(options=options)
+    driver = track(webdriver.Edge(options=options))
     driver.set_page_load_timeout(page_timeout)
     if reduced or scheme:
         media(driver, scheme or "light", reduced)

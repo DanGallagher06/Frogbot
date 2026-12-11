@@ -245,7 +245,15 @@
     );
   }
 
-  function checkSummary(summaryText, facts, sourceSentences = []) {
+  // options.wording(text): a problem with a sentence's wording (Trade Analysis: predictions,
+  // targets, signals or advice), or null; such sentences are dropped. options.calculated(fact):
+  // whether a calculated figure came from Frogbot's own calculator (content/quote.js); a fact
+  // claiming to be calculated that didn't is never used to verify anything.
+  function checkSummary(summaryText, facts, sourceSentences = [], options = {}) {
+    if (options.calculated || facts.some((f) => f.trade && f.trade.calc)) {
+      const trusted = options.calculated || (() => false);
+      facts = facts.filter((f) => !(f.trade && f.trade.calc) || trusted(f));
+    }
     const sources = sourceSentences.map((text) => ({ text, numbers: Score.detectNumbers(text).filter((n) => !n.junk) }));
     // Periods that are on the page: the facts' periods and those in the sources.
     const when = [];
@@ -258,6 +266,11 @@
     let verifiedCount = 0;
     for (const sentence of Score.splitSentences(summaryText)) {
       const text = sentence.text;
+      const worded = options.wording ? options.wording(text) : null;
+      if (worded) {
+        dropped.push({ text, reason: `advice or prediction wording ("${worded}")` });
+        continue;
+      }
       const numbers = Score.detectNumbers(text).filter((n) => !n.junk && !(WHEN.has(n.type) && COMPARISON.test(n.raw)));
       const figures = numbers.filter((n) => !WHEN.has(n.type));
       const links = [];

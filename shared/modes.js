@@ -17,13 +17,20 @@
 //                           caught with tongue flicks from where the frog sits; 0 to always hop)
 //   marks                   coverage: a check in the margin beside each block read (maxBlocks:
 //                           above this many, only the blocks with scored figures)
-//   result                  the view the run ends on ("card" or "expanded"; later "trader card"),
-//                           whether "Show all numbers" starts on, and the export listed first
+//                           catch.only: the expanded view's sections whose figures in the text
+//                           the frog catches (null for all)
+//   result                  the view the run ends on ("card", "expanded" or "trader"), whether
+//                           "Show all numbers" starts on, the export listed first, and
+//                           sectionTitles (the expanded view's section names, where they differ)
+//   quote                   reading quote pages (content/quote.js): stats, the price history table
+//                           and the chart the frog hops along; null for modes that don't
 //   suggestFor              page types (see FrogbotExtract.detectPageType) this mode suits better
 //                           than the others: the card suggests it there. Only modes that exist
 //                           are ever suggested.
+//   suggestElsewhere        page types this mode doesn't suit, and the mode to suggest there
+//                           ({ release: "reader" }); checked before suggestFor
 //
-// Trade Analysis, Filings and Economy come later; they aren't defined (or shown) until built.
+// Filings and Economy come later; they aren't defined (or shown) until built.
 (() => {
   if (globalThis.FrogbotModes) return;
 
@@ -32,6 +39,8 @@
     reader: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 5.2c2.6-1.1 5.1-1 7.5.6 2.4-1.6 4.9-1.7 7.5-.6v10c-2.6-1.1-5.1-1-7.5.6-2.4-1.6-4.9-1.7-7.5-.6z"/><path d="M10 5.8v10"/></svg>`,
     // Bars under a magnifying glass.
     analyst: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 16.5h6"/><path d="M4 16.5v-4"/><path d="M7 16.5v-7"/><circle cx="12.5" cy="7.5" r="4"/><path d="M15.4 10.4l2.6 2.6"/></svg>`,
+    // A price line on a pair of axes.
+    trade: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3v14h14"/><path d="M5.5 13.5l3.2-4 2.8 2.3 5-6.3"/><circle cx="16.5" cy="5.5" r="0.6"/></svg>`,
   };
 
   const READER = {
@@ -44,6 +53,7 @@
     motion: { pace: 1, cluster: 0 },
     marks: { coverage: false, maxBlocks: 150 },
     result: { view: "card", showAllNumbers: false, exportFirst: null },
+    quote: null,
     suggestFor: [],
   };
 
@@ -57,10 +67,32 @@
     motion: { pace: 2, cluster: 150 },
     marks: { coverage: true, maxBlocks: 150 },
     result: { view: "expanded", showAllNumbers: true, exportFirst: "copy-notes" },
+    quote: null,
     suggestFor: [],
   };
 
-  const modes = [READER, ANALYST];
+  // Trade Analysis (step 26): quote pages of stocks, ETFs and crypto. Reads only what's written on
+  // the page: no live data, no network, nothing read from chart images, no predictions or advice.
+  const TRADE = {
+    id: "trade",
+    name: "Trade Analysis",
+    description: "Price, ranges and trends for stocks, ETFs and crypto.",
+    icon: ICONS.trade,
+    // In the text, only market figures (share prices, index moves, valuations) and quote boards.
+    catch: {
+      maxTargets: 8, wordsPerTarget: 100, maxRowsPerTable: 4, listingScore: 3,
+      groups: ["quote", "ranges", "valuation", "history", "market", "quotes"],
+      only: ["market", "quotes"],
+    },
+    motion: { pace: 1.5, cluster: 150 },
+    marks: { coverage: false, maxBlocks: 150 },
+    result: { view: "trader", showAllNumbers: false, exportFirst: null, sectionTitles: { market: "Market figures in the text" } },
+    quote: { stats: true, history: true, chart: true },
+    suggestFor: ["quote"],
+    suggestElsewhere: { release: "reader", news: "reader" },
+  };
+
+  const modes = [READER, ANALYST, TRADE];
   const DEFAULT = READER.id;
   const MAX_SITES = 200;
 
@@ -70,9 +102,13 @@
   // The page types' names, for the suggestion line ("This looks like a quote page").
   const PAGE_TYPE_NAMES = { quote: "quote", release: "results release", news: "news", filing: "filing", other: "" };
 
-  // A better mode for this page type than the current one, or null. Only modes that exist.
+  // A better mode for this page type than the current one, or null. Only modes that exist: the
+  // one the current mode names for pages it doesn't suit, else one that suits this type.
   function suggestionFor(pageType, currentId) {
     if (!pageType || pageType === "other") return null;
+    const current = modes.find((m) => m.id === currentId);
+    const away = current && current.suggestElsewhere ? current.suggestElsewhere[pageType] : null;
+    if (away && away !== currentId && exists(away)) return get(away);
     return modes.find((m) => m.id !== currentId && (m.suggestFor || []).includes(pageType)) || null;
   }
 
@@ -126,7 +162,7 @@
   // Adds a mode (for checks: a stand-in for a mode that isn't built yet). Replaces one with the same id.
   function register(definition) {
     const base = get(definition.base || DEFAULT);
-    const mode = { ...base, ...definition, catch: { ...base.catch, ...(definition.catch || {}) }, motion: { ...base.motion, ...(definition.motion || {}) },
+    const mode = { suggestElsewhere: null, ...base, ...definition, catch: { ...base.catch, ...(definition.catch || {}) }, motion: { ...base.motion, ...(definition.motion || {}) },
       marks: { ...base.marks, ...(definition.marks || {}) }, result: { ...base.result, ...(definition.result || {}) } };
     const i = modes.findIndex((m) => m.id === mode.id);
     if (i >= 0) modes[i] = mode;

@@ -19,6 +19,9 @@
   const SHARED_CONTEXT =
     "These are the key sentences and table rows from a financial article. Summarise them using only the figures given. " +
     "Do not add, round, estimate or change any numbers, and do not mention figures that are not in the text.";
+  // Added in Trade Analysis (the checker also drops any sentence with such wording).
+  const TRADE_CONTEXT =
+    "Describe only what the figures show. Do not predict prices, give price targets or trading signals, or say whether to buy, sell or hold.";
 
   // Tests stand in for the model with window.__frogbotMockSummarizer (headless browsers don't
   // have it). It's only honoured with window.__frogbotTestMode set, and never when running as
@@ -70,7 +73,9 @@
   // Call it synchronously from a click when the model still has to be downloaded:
   // Summarizer.create() needs that user activation, so it's called before anything is awaited.
   // options.onProgress(fraction) follows the download.
-  function generate({ sources, facts, signal, onProgress }) {
+  // options.check: extra rules for the checker (summary.js's checkSummary options); options.context:
+  // more instructions for the model.
+  function generate({ sources, facts, signal, onProgress, check, context }) {
     const Summarizer = api();
     if (!Summarizer) return Promise.resolve({ status: "error", reason: "the Summarizer API isn't available" });
     const controller = new AbortController();
@@ -83,7 +88,7 @@
     try {
       created = Summarizer.create({
         ...OPTIONS,
-        sharedContext: SHARED_CONTEXT,
+        sharedContext: context ? `${SHARED_CONTEXT} ${context}` : SHARED_CONTEXT,
         signal: controller.signal,
         monitor: onProgress
           ? (m) => m.addEventListener("downloadprogress", (event) => onProgress(Math.max(0, Math.min(1, event.loaded || 0))))
@@ -103,7 +108,7 @@
         if (controller.signal.aborted) throw controller.signal.reason || new DOMException("Aborted", "AbortError");
         const text = tidy(raw);
         if (!text) return { status: "empty" };
-        const checked = window.FrogbotSummary.checkSummary(text, facts, sources);
+        const checked = window.FrogbotSummary.checkSummary(text, facts, sources, check || {});
         if (checked.rejected) return { status: "rejected", checked };
         return { status: "accepted", checked, summary: { kind: "ai", sentences: checked.sentences, dropped: checked.dropped } };
       } catch (error) {
@@ -131,5 +136,5 @@
     })();
   }
 
-  window.FrogbotAI = { availability, generate, tidy, TIMEOUT_MS };
+  window.FrogbotAI = { availability, generate, tidy, TIMEOUT_MS, TRADE_CONTEXT };
 })();

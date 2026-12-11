@@ -532,7 +532,10 @@
     status.replaceChildren();
     const dropped = view.summary && view.summary.kind === "ai" ? view.summary.dropped || [] : [];
     if (dropped.length) {
-      const note = el("p", "ai-note ai-dropped", `${dropped.length} sentence${dropped.length === 1 ? "" : "s"} removed (figure not on the page)`);
+      // Why: figures not on the page, and (Trade Analysis) advice or prediction wording.
+      const worded = dropped.filter((d) => /^advice or prediction wording/.test(d.reason || "")).length;
+      const why = !worded ? "figure not on the page" : worded === dropped.length ? "advice or prediction wording" : "figure not on the page, or advice wording";
+      const note = el("p", "ai-note ai-dropped", `${dropped.length} sentence${dropped.length === 1 ? "" : "s"} removed (${why})`);
       note.title = dropped.map((d) => d.text).join("\n");
       status.appendChild(note);
     }
@@ -1057,8 +1060,15 @@
 
   // An Excel cell for a number in a unit, formatted like `shown` (how the card displays it):
   // { value, format, text }. Negative numbers show the card's "−"; "+" stays where it's shown.
-  function formattedCell(value, unit, currency, shown) {
+  function formattedCell(value, unit, currency, shown, scaled = false) {
     if (value == null || !Number.isFinite(Number(value))) return null;
+    if (scaled && unit === "count") {
+      // A count written with a scale letter ("52.3M", "19.6M PAD"): the same scale in Excel.
+      const scale = MONEY_SCALE.find(([at]) => Math.abs(Number(value)) >= at);
+      const word = String(shown || "").match(/\s([A-Za-z]+)$/);
+      const pos = `${scale ? `#,##${digits(decimalsIn(shown))}${scale[1]}"${scale[2]}"` : "#,##0"}${word ? `" ${word[1]}"` : ""}`;
+      return { value: Number(Number(value).toPrecision(15)), format: `${pos};"−"${pos};${pos}`, text: String(shown || value) };
+    }
     const d = digits(decimalsIn(shown));
     const sym = quoted(window.FrogbotFacts.symbol(currency) || "");
     let v = Number(value);
@@ -1100,7 +1110,7 @@
     const change = f.direction && f.change ? f.change : null;
     const cells = {
       format_version: Number(CSV_VERSION),
-      value: range ? null : formattedCell(f.value, unit, f.currency, figureOnly(f.display)),
+      value: range ? null : formattedCell(f.value, unit, f.currency, figureOnly(f.display), Boolean(f.trade && f.trade.scaled)),
       low: range ? formattedCell(f.low, unit, f.currency, lowShown) : null,
       high: range ? formattedCell(f.high, unit, f.currency, highShown) : null,
       change_value: change && r.change_value !== "" ? formattedCell(Number(r.change_value), r.change_unit, f.currency, change.display) : null,
@@ -1348,7 +1358,7 @@
         const metric = f.labelConfidence === "low" ? `“${f.label}”` : f.label.replace(/^Guidance:\s*/, "");
         const cells = [
           metric,
-          range ? f.display : formattedCell(f.value, r.unit, f.currency, figureOnly(f.display)) || f.display,
+          range ? f.display : formattedCell(f.value, r.unit, f.currency, figureOnly(f.display), Boolean(f.trade && f.trade.scaled)) || f.display,
           change && r.change_value !== "" ? formattedCell(Number(r.change_value), r.change_unit, f.currency, change.display) : null,
           f.prior ? (f.prior.value != null ? formattedCell(f.prior.value, f.prior.unit || r.unit, f.currency, f.prior.display) : null) || f.prior.display : null,
           f.period ? f.period.text : null,
@@ -1506,33 +1516,46 @@
     if (s) Promise.resolve(s.set(values)).catch(() => {});
   }
 
-  // Builds the panel (once) beside the card in the shadow root.
-  function makePanel(width) {
-    const { facts, options, rows, also } = current;
+  // The helpers the expanded view and the trader card build with. box(): the element downloads
+  // and copies happen in (the panel, or the card).
+  function kitFor(options, box) {
+    const { facts, rows } = current;
     const jump = (f) => {
       // A full-window panel would hide the figure: back to the card first.
       if (panel && panel.isFullWindow()) window.FrogbotCard.collapse({ focus: false });
+      // A calculated figure (Trade Analysis): its explanation and the rows it used.
+      if (f.trade && f.trade.calc && options.onExplain) return options.onExplain(f);
       if (f.otherNumber) {
         if (options.onJumpNumber) options.onJumpNumber(f.otherNumber);
       } else if (options.onJump) options.onJump(f, bestSource(f));
     };
-    const kit = {
-      el, FACE_SVG, ARROW, DIRECTION_WORD, DOT, metricText, companyText, companyNode,
+    return {
+      el, FACE_SVG, EXPAND_SVG, ARROW, DIRECTION_WORD, DOT, metricText, companyText, companyNode,
       modePicker: () => modePicker(options),
       suggestionLine: () => suggestionLine(options),
       summarySection: (summary, all, opts) => summarySection(summary, all, opts),
+      sectionOf: (f) => window.FrogbotFacts.viewSection(f),
       jump,
+      explain: (f) => options.onExplain && options.onExplain(f),
+      expand: (opts) => window.FrogbotCard.expand(opts),
       collapse: () => window.FrogbotCard.collapse(),
       close: () => options.onClose && options.onClose(),
+      recapture: options.onRecapture ? () => options.onRecapture() : null,
       actions: {
-        excel: () => downloadXlsx(current.exportRows.rows, current.exportRows.also, panel.root, options.page, facts),
-        csv: () => downloadCsv(current.exportRows.rows, current.exportRows.also, panel.root, options.page),
-        copyTable: () => copyText(tableText(rows, options.page), panel.root),
-        copySummary: () => copyText(summaryText(currentSummary || options.summary), panel.root),
-        copyNotes: () => copyRich(notesText(), notesHtml(), panel.root),
-        savePdf: () => printBrief(panel.root),
+        excel: () => downloadXlsx(current.exportRows.rows, current.exportRows.also, box(), options.page, facts),
+        csv: () => downloadCsv(current.exportRows.rows, current.exportRows.also, box(), options.page),
+        copyTable: () => copyText(tableText(rows, options.page), box()),
+        copySummary: () => copyText(summaryText(currentSummary || options.summary), box()),
+        copyNotes: () => copyRich(notesText(), notesHtml(), box()),
+        savePdf: () => printBrief(box()),
       },
     };
+  }
+
+  // Builds the panel (once) beside the card in the shadow root.
+  function makePanel(width) {
+    const { facts, options } = current;
+    const kit = kitFor(options, () => panel.root);
     const built = window.FrogbotExpanded.build(facts, {
       ...options,
       ai: lastAI || options.ai,
@@ -1565,14 +1588,22 @@
         panelStyle.textContent = window.FrogbotExpanded.STYLE;
         shadow.appendChild(panelStyle);
       }
+      // Trade Analysis ends on the trader card (trader.js).
+      const trader = options.mode && options.mode.result && options.mode.result.view === "trader" && window.FrogbotTrader ? window.FrogbotTrader : null;
+      if (trader) {
+        const traderStyle = el("style");
+        traderStyle.textContent = trader.STYLE;
+        shadow.appendChild(traderStyle);
+      }
       current = { facts, options, ...window.FrogbotFacts.cardRows(facts) };
       // The exports list every figure, the listed ones included (after the card's own rows).
       current.exportRows = window.FrogbotFacts.exportRows(facts);
       const s = store();
       prefs = s ? Promise.resolve(s.get({ [VIEW_KEY]: false, [WIDTH_KEY]: null })).catch(() => ({})) : Promise.resolve({});
-      card = build(facts, options);
+      card = trader ? trader.build(facts, options, kitFor(options, () => card)) : build(facts, options);
       shadow.appendChild(card);
       document.documentElement.appendChild(host);
+      if (options.recaptured && card._focusRecapture) card._focusRecapture();
       // Clear any cookie bar or sticky footer now, then again whenever the window resizes or a
       // bar comes or goes; options.onMove() is told so the frog can follow.
       placeAboveBars();
@@ -1641,6 +1672,8 @@
         openPicker.close();
         return true;
       }
+      // The trader card's export menu.
+      if (card && !expanded && card._escape && card._escape()) return true;
       if (!card || !expanded) return false;
       if (panel.escape()) return true;
       this.collapse();

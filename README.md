@@ -24,7 +24,10 @@ A frog that hops through financial articles and catches the numbers that matter.
   figure grouped into sections, each with its source sentence, plus search, filters and sorting.
 - **Works the way you do**: pick a mode in the toolbar menu. **Reader** (the default) gives the
   headline figures and a quick summary; **Analyst** catches every figure on the page, ticks each
-  block it read in the margin and opens straight into the expanded view.
+  block it read in the margin and opens straight into the expanded view; **Trade Analysis** reads a
+  stock or crypto quote page (price, change, ranges, key stats) and works out figures from its
+  price history table, each one showing how it was calculated. Figures only, never forecasts or
+  advice.
 - **Jumps back to the source**: click any row on the card, or any number in the summary, to
   scroll to that figure on the page. Copy the table into a spreadsheet, or download it as an
   Excel workbook (figures formatted as on the card) or a CSV in a stable, documented format
@@ -191,6 +194,7 @@ so it's tested on its own against hand-written cases:
 | Scoring and target picking | `tests/score-cases.js` | 103 |
 | Fact records (labels, periods, direction, company, dates, expanded-view sections) | `tests/facts-cases.js` | 290 |
 | Summary and number checker | `tests/summary-cases.js` | 63 |
+| Trade Analysis: reading quote figures, the price history calculations on hand-checked data, context lines, the wording check, the checker with calculated figures | `tests/quote-cases.js` | 90 |
 | Held-out set | `tests/holdout-cases.js` | none yet |
 
 All development cases currently pass. `tools/snapshot_targets.py` also checks that the targets
@@ -256,6 +260,13 @@ Held-out accuracy: to be measured.
   MarketWatch) are already skipped.
 
 ## Roadmap
+
+- **Step 26: Trade Analysis mode.** Quote pages for stocks, ETFs and crypto: the stats read in
+  any layout (tables, definition lists, tiles, "label value" lines), ranges as one fact with a low
+  and a high, the price history table's figures calculated (each explained, with the rows used
+  highlighted), up to three factual context lines, the trader card, the frog hopping along the
+  chart, and a wording check that keeps forecasts, targets, signals and advice out of everything,
+  including the AI summary.
 
 - **Step 25: modes.** The modes framework (`shared/modes.js`), the popup's switcher, switching
   from the card and expanded view, page-type detection and suggestions (groundwork), the options
@@ -331,7 +342,7 @@ Held-out accuracy: to be measured.
 ```
 manifest.json        MV3 manifest (activeTab, scripting and storage only)
 background.js        Service worker: the welcome page on first install, and the shortcut
-shared/modes.js      window.FrogbotModes: the modes (Reader, Analyst), resolving the mode for a
+shared/modes.js      window.FrogbotModes: the modes (Reader, Analyst, Trade Analysis), resolving the mode for a
                      page, per-site memory and suggestions
 shared/release.js    "Release the frog" on a tab: the files and order used by the popup, the
                      shortcut and the demo page, and the mode for the run
@@ -349,6 +360,10 @@ content/facts.js     window.FrogbotFacts: one record per caught figure (label, p
 content/summary.js   window.FrogbotSummary: the rules summary and the number checker (pure)
 content/ai-summary.js window.FrogbotAI: the on-device AI summary (Summarizer API)
 content/expanded.js  window.FrogbotExpanded: the expanded view, built inside the card's shadow root
+content/quote.js     window.FrogbotQuote: Trade Analysis's reading of a quote page (stats, price,
+                     change, times, the price history table, the chart) and its calculations,
+                     context lines and wording check
+content/trader.js    window.FrogbotTrader: the trader card (Trade Analysis's card)
 content/xlsx.js      window.FrogbotXlsx: a small .xlsx writer (zipped XML) for the Excel export
                      (and the survey workbook: several sheets, formulas, Y/N lists)
 content/card.js      window.FrogbotCard: the summary card, rendered in a shadow root
@@ -371,7 +386,7 @@ tools/               Developer scripts (not part of the extension)
 - **In the browser:** open `tests/run-tests.html` straight from the file system in Edge or
   Chrome. It shows a summary, accuracy for each number type, and a row per case; failed rows
   show what was expected and what was found. Reload after editing the code or cases. The page
-  has four sections: detection, scoring, facts and the held-out set.
+  has sections for detection, scoring, facts, the summary, Trade Analysis and the held-out set.
 - **From the command line:** `python tools/run_tests.py` runs the same page in headless Edge or
   Chrome and prints the summary and any failures for each set (exit status 1 if anything
   fails). Set `FROGBOT_BROWSER` to a browser executable if it isn't found automatically.
@@ -381,6 +396,7 @@ tools/               Developer scripts (not part of the extension)
 
 The tools need Python 3 and nothing else, apart from one optional script:
 `tools/build_demo.py` rebuilds `pages/demo.html` from the test page.
+`tools/build_quote_pages.py` rebuilds `test-pages/quote.html` and `test-pages/crypto.html`.
 `tools/record_demo.py` re-records `assets/demo.gif` and the README screenshots from the test page,
 and needs Selenium and Pillow (`pip install selenium pillow`). It's only needed to update the
 GIF.
@@ -459,6 +475,7 @@ python tests/browser/run_all.py --skip-live
 | `test_summary.py` | The summary on each page, its links, Copy summary, the remembered open/closed state |
 | `test_ai_summary.py` | The AI summary with a stand-in model: every availability state, the download button, checking, fallback, aborting, clean-up |
 | `test_modes.py` | Modes: page types on every test page, the demo and the saved copies (reported per page); Analyst's targets, catches without hopping, margin marks (layout unchanged, only scored blocks above 150, removed on Escape and on a rerun), the expanded view at the end, its exports and Escape/×, its pace, Quick hop and reduced motion; the header mode menu (keyboard, Escape, a full clean-up and rerun both ways); suggestions with a stand-in mode; in the installed extension, the popup's switcher (click, arrow keys, focus), the remembered mode, the shortcut using it, per-site memory on and off, clearing and the 200-site cap, and the options page; screenshots in `test-pages/local/screens/step25/` |
+| `test_trade.py` | Trade Analysis on `quote.html` and `crypto.html`: the stats read (the analyst target only in Valuation, never on the card, in context lines or given to the AI), price, change, quote and capture times, range bars, the key stats grid, every price history figure against values worked out in Python from the page's table, a figure's explanation and its highlighted rows, context lines, wording, Recapture, the CSV (v1 columns, "calculated"), the expanded view's sections, the chart hops (along an SVG line left to right, an arc on a canvas), Quick hop, reduced motion, suggestions both ways, the AI summary (a mock) losing advice wording and its own sums, exact restore; the saved real quote pages when present (Yahoo Finance quote, historical data and markets pages, Google Finance stock and ETF pages, CoinMarketCap), each checked against what the page shows, with what was found and missed reported; screenshots in `test-pages/local/screens/step26/` |
 | `test_extension.py` | The installed extension in Chrome for Testing: the welcome page (once on install, not on restart, update or reload), the demo's full run, the shortcut (a real key press), the popup, the options page; screenshots of each, light and dark |
 
 They use three kinds of page:
@@ -478,6 +495,13 @@ and start position) can show up as `[live]` failures; `run_all.py` reports those
 and doesn't fail the run for them, so it's only red when something new breaks. Each suite has
 a time limit (20 minutes; `--timeout-minutes` or `FROGBOT_SUITE_TIMEOUT` to change it): a
 suite that runs over is stopped with its browsers, counts as a failure, and the run moves on.
+Every suite is shut down completely when it ends, however it ends (finished, timed out, or the
+run stopped with Ctrl+C or terminated): its Python process, its WebDriver and the browsers it
+started (each suite also quits its own browsers on exit). On Windows the suites run in a job
+object, so they close even if `run_all.py` is killed outright. `run_all.py` refuses to start while
+a previous run's suite, WebDriver or test browser is still running, and lists them;
+`python tests/browser/run_all.py --clean` stops them. Only browsers started by WebDriver count,
+never your own Edge or Chrome windows.
 `--only test_card.py,test_summary.py` runs just those suites.
 
 Headless browsers don't have the on-device model, so `test_ai_summary.py` uses a stand-in,
@@ -527,6 +551,15 @@ the runner skips them, so it reports "No held-out cases yet" until real ones are
   share and yield moves, an IPO price range and a valuation, an industry forecast that isn't
   guidance, a paywall wrapper with the lead paragraphs outside it, a chart's axis labels and a
   strip of quote chips.
+- `test-pages/quote.html`: a fictional stock's quote page ("Pondweed Group, Inc.", PNDW) for
+  Trade Analysis: the price and change, the quote time, stats in a table, a definition list, tiles
+  and "label value" lines (with a 1-year price target, shown only in Valuation), an SVG chart, a
+  30-row price history table (newest first, with a dividend line, Close and Adj Close), and a
+  news paragraph with market figures.
+- `test-pages/crypto.html`: a fictional coin ("Padcoin", PAD): a percent-only change, a canvas
+  chart, 24-hour figures, circulating supply, an all-time high with its date and a 14-row price
+  history (oldest first, ISO dates, "$" prices and "$32.6B" volumes). Both are generated by
+  `tools/build_quote_pages.py`.
 
 ### Debug view
 
@@ -794,19 +827,20 @@ Frogbot behaves differently for different users through **modes** (step 25). Eac
 definition in `shared/modes.js`, and every part that behaves differently reads it from there, so
 nothing checks a mode's name:
 
-| Part of the definition | Reader (default) | Analyst |
-| --- | --- | --- |
-| Description (popup) | "Headline figures and a quick summary." | "Every figure on the page, organised for research." |
-| `catch`: targets | up to 12, one per 100 words, 4 rows per table | up to 20, one per 60 words, 6 rows per table |
-| `catch`: listing threshold, sections | `WEIGHTS.listingScore` (3), all sections | the same |
-| `motion`: pace | 1 (the full show) | 2 (between Full show and Quick hop) |
-| `motion`: cluster | 0 (always hops) | 150px: a target in the same table or list, or within 150px of the last and in view, is caught with tongue flicks from where the frog sits |
-| `marks` | none | a check in the left margin by each block read (one per table row), muted green, absolutely positioned; above 150 blocks only the blocks with scored figures |
-| `result` | the card (or the expanded view if that's how it was left) | the expanded view, with "Show all numbers" on and Copy as notes first in Export |
+| Part of the definition | Reader (default) | Analyst | Trade Analysis |
+| --- | --- | --- | --- |
+| Description (popup) | "Headline figures and a quick summary." | "Every figure on the page, organised for research." | "Price, ranges and trends for stocks, ETFs and crypto." |
+| `catch`: targets | up to 12, one per 100 words, 4 rows per table | up to 20, one per 60 words, 6 rows per table | the quote (`quote`: stats, history, chart), then up to 8 targets from the text, only market figures and quotes |
+| `catch`: listing threshold, sections | `WEIGHTS.listingScore` (3), all sections | the same | the same threshold; sections quote, ranges, valuation, price history, market figures in the text, quotes |
+| `motion`: pace | 1 (the full show) | 2 (between Full show and Quick hop) | 1.5 |
+| `motion`: cluster | 0 (always hops) | 150px: a target in the same table or list, or within 150px of the last and in view, is caught with tongue flicks from where the frog sits | 150px, the same |
+| `marks` | none | a check in the left margin by each block read (one per table row), muted green, absolutely positioned; above 150 blocks only the blocks with scored figures | none |
+| `result` | the card (or the expanded view if that's how it was left) | the expanded view, with "Show all numbers" on and Copy as notes first in Export | the trader card (`view: "trader"`) |
+| Suggested on | | | quote pages; on release and news pages it suggests Reader |
 
 Reader uses exactly the values Frogbot used before modes: the same picks, hops, card and
-snapshots. Trade Analysis, Filings and Economy come later; they aren't defined or shown until
-they're built, and plug in as new definitions.
+snapshots. Filings and Economy come later; they aren't defined or shown until they're built, and
+plug in as new definitions.
 
 - **Switcher** (popup): a row of mode buttons above Release the frog (icon and name; the selected
   one filled deep green, the others outlined), with the selected mode's description under it. It's
@@ -831,11 +865,67 @@ they're built, and plug in as new definitions.
   a prospectus or an annual report, from its EDGAR document type, inline XBRL on EDGAR or its
   cover wording) or `other` (Wikipedia, anything else). A mode lists the page types it suits
   (`suggestFor`); when another mode suits the page, the card says so ("This looks like a quote
-  page. Switch to Trade Analysis?") with a one-click rerun. Only modes that exist are suggested,
-  so with Reader and Analyst nothing is suggested yet. It never switches by itself, and
+  page. Switch to Trade Analysis?") with a one-click rerun; a mode can also name the mode to
+  suggest on page types it doesn't suit (`suggestElsewhere`: Trade Analysis on a release or news
+  page suggests Reader). Only modes that exist are suggested. It never switches by itself, and
   **Suggest a better mode** on the options page turns it off.
 - **Exports**: the CSV (format v1) is unchanged. The Excel Overview's title block and Copy as
   notes add a "Mode" line, and the PDF brief shows the mode under its title.
+
+### Trade Analysis
+
+Trade Analysis (step 26, `content/quote.js` and `content/trader.js`) reads quote pages for stocks,
+ETFs and crypto. Everything comes from the page itself: Frogbot fetches no prices and stores
+nothing new.
+
+- **What it reads**: label and value pairs in any layout (table rows, definition lists, grids of
+  tiles, "Volume 52,341,200" lines): price, change and % change, previous close, open, day's
+  range, 52-week range, volume and average volume, market cap, P/E, EPS, dividend and yield,
+  beta, bid and ask, and for crypto 24h high/low (or range), 24h volume, circulating supply and
+  the all-time high with its date. A range is one fact with a low and a high. The ticker and name,
+  the currency and exchange, and the quote's own time ("At close: 4:00 PM EST") are read too, and
+  the card adds when Frogbot read it ("Captured 10:33 AM, your time"). A dividend the page calls
+  quarterly is labelled "Quarterly dividend". The page's own analyst price target (Yahoo Finance's
+  "1y Target Est") is read as "Analyst 1y target (from page)", an estimate, and shown only in the
+  expanded view's Valuation group and the exports: never on the card, in the context lines, in a
+  summary or among the lines an AI summary is written from. Analyst ratings are never read. On a markets board (many symbols, as on Yahoo Finance's markets page) no
+  single price is picked, and a ticker strip's prices never count as the page's. Only what's shown
+  is read: hidden text (a chart's tooltip, anything `aria-hidden`) is skipped. A change written
+  without a sign takes its direction from the page's own markup (an arrow icon's
+  `data-change="down"`, a "negative" class). When the page's details don't name the quote, the
+  card takes the ticker and name from the page's title or heading ("Meta Platforms, Inc. (META)",
+  "META $649.34 (▼ 0.28%) Meta Platforms Inc", "Bitcoin price today, BTC to USD"). On a coin's
+  page, a plain "Low" and "High" are the 24-hour range.
+- **Price history**: a table with Date, High, Low and Close columns (Open, Adj Close and Volume
+  optional), in either order, gives the change over the period (with dates), the highest high
+  and lowest low (with dates), the biggest daily rise and fall (with dates), the average daily
+  move, volatility (the sample standard deviation of the daily % changes), 5- and 20-day moving
+  averages, up versus down days, the current streak and the latest volume against the period's
+  average. Daily changes compare each row with the previous row in date order, so weekends and
+  missing days are skipped; dividend and split lines and rows with no prices are left out. The
+  Close column is used, never Adj Close. Each figure says "Calculated from N rows of the table on
+  this page"; clicking it shows the formula in plain words and highlights the rows used. In the
+  exports these figures carry the qualifier "calculated" (CSV columns unchanged). The number
+  checker accepts a calculated figure only from Frogbot's own calculator, never from AI text.
+- **Context lines**: up to three factual lines, such as "Trading 3.6% below its 52-week high",
+  "Volume is 1.4× the period average" or "Closed up 3 days in a row". Nothing Frogbot writes (card,
+  context lines, summaries, AI summary) predicts, sets targets, signals, or says bullish, bearish,
+  buy or sell: `FrogbotQuote.wordingProblem()` rejects such wording, and the checker drops any AI
+  sentence that uses it.
+- **The trader card**: the ticker and name, exchange and the mode label; the price, large, with a
+  change pill ("▲ 1.24 / +0.67%"), the quote time and the capture time; bars for the day's and
+  52-week ranges with the price marked; the key stats found (volume against average, market cap,
+  P/E, EPS, dividend yield, beta); the price history figures; the context lines; the market
+  figures in the page's text; and a footer with "Figures from this page · Not financial advice",
+  an Export menu and **Recapture**, which reads the page again at once (no animation; never
+  automatic). The expanded view groups the figures as Quote, Ranges, Valuation, Price history,
+  Market figures in the text and Quotes.
+- **The frog**: lands on the chart and hops along its line from left to right (on an SVG chart,
+  points on its main line; on a canvas or other chart, a gentle arc across its top third; no
+  chart, no hops: it's decoration, nothing is read from the chart), then catches the price, the
+  day's range and the 52-week range with tongue flicks and the other stats in one more, works
+  down the price history table in a few quick flicks, and drops the trader card. Quick hop and
+  reduced motion apply, and Escape or a rerun put the page back exactly.
 
 ### Speed, coverage, notes and PDF
 

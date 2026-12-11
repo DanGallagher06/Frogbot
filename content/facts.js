@@ -1495,6 +1495,8 @@
   const isSegment = (q) => /^[A-Z]/.test(q) && !/^(?:GAAP|non-GAAP)$/.test(q);
 
   function cardRank(f) {
+    // Trade Analysis's quote figures (content/quote.js) come first, in their own order.
+    if (f.trade) return -100 + (f.trade.order >= 0 ? f.trade.order : 99);
     if (f.role === "guidance") return TOPIC_ORDER.length;
     const i = TOPIC_ORDER.indexOf(f.topic);
     if (i < 0) return TOPIC_ORDER.length + 2;
@@ -1878,8 +1880,13 @@
   }
 
   // The expanded view's sections, in order. Each card row goes to one by its role and topic;
-  // "Also caught" is the card's own list of low-confidence and off-card figures.
+  // "Also caught" is the card's own list of low-confidence and off-card figures. The first four
+  // only ever hold Trade Analysis's quote figures (content/quote.js).
   const VIEW_SECTIONS = [
+    ["quote", "Quote"],
+    ["ranges", "Ranges"],
+    ["valuation", "Valuation"],
+    ["history", "Price history"],
     ["results", "Reported results"],
     ["guidance", "Guidance and outlook"],
     ["market", "Markets and valuation"],
@@ -1892,6 +1899,7 @@
   // Market cap, valuations, share prices, index levels and yields: markets, never results.
   const MARKET_LABEL = /\b(?:market cap|valuation|IPO price|shares|share price|yield|futures)$/i;
   function viewSection(f) {
+    if (f.trade) return f.trade.section;
     if (f.quote || f.topic === "quotes") return "quotes";
     if (f.role === "guidance") return "guidance";
     if (f.topic === "market" || (f.labelConfidence !== "low" && MARKET_LABEL.test(f.metric || f.label))) return "market";
@@ -1965,7 +1973,7 @@
     return { rows: [...card.rows, ...all.rows.filter((r) => !onCard.has(r.fact))], also: all.also };
   }
 
-  const FrogbotFacts = { coverage, coverageLine, exportRows, buildFacts, dominantPeriod, cardRows, metricNear, directionNear, pageIdentity, periodEnds, periodEndFor, isoDate, symbol, shortPeriod, viewGroups, VIEW_SECTIONS };
+  const FrogbotFacts = { coverage, coverageLine, exportRows, buildFacts, dominantPeriod, cardRows, metricNear, directionNear, pageIdentity, periodEnds, periodEndFor, isoDate, symbol, shortPeriod, viewGroups, viewSection, VIEW_SECTIONS };
   if (typeof window !== "undefined" && !window.FrogbotFacts) window.FrogbotFacts = FrogbotFacts;
   if (typeof module !== "undefined" && module.exports) module.exports = FrogbotFacts;
 })();

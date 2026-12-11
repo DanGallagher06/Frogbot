@@ -93,6 +93,8 @@ PRIVATE BY DESIGN
 MODES
 Pick how Frogbot reads a page from its toolbar menu. Reader (the default) gives you the headline figures and a quick summary on a small card. Analyst catches every figure on the page, ticks each block it read in the margin, and opens straight into the expanded view, organised for research, with Copy as notes first. You can switch modes from the card at any time, and Frogbot can remember a mode for each site if you want it to.
 
+Trade Analysis reads a stock, ETF or crypto quote page: the price and its change, the day's and 52-week ranges, and the key stats, on a compact trader card. If the page has a price history table, it works out the change over the period, the highs and lows, moving averages, volatility and streaks, and shows how each one was calculated from the rows on the page. Figures only, from the page you're on: no forecasts, no signals, and not financial advice.
+
 HOW TO USE IT
 1. Pin Frogbot to your toolbar.
 2. Open a finance article or an earnings release.

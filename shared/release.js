@@ -18,8 +18,10 @@
     "content/facts.js",
     "content/summary.js",
     "content/ai-summary.js",
+    "content/quote.js",
     "content/xlsx.js",
     "content/expanded.js",
+    "content/trader.js",
     "content/card.js",
     "content/main.js",
   ];

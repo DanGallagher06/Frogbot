@@ -176,8 +176,8 @@
     };
   }
 
-  // The hop itself: a leap to `spot` with the legs stretched.
-  async function jump(spot, gen) {
+  // The hop itself: a leap to `spot` with the legs stretched (ms: a shorter hop, along a chart).
+  async function jump(spot, gen, ms = HOP_MS) {
     const from = translateFor(state.x, state.y);
     const mid = translateFor((state.x + spot.x) / 2, (state.y + spot.y) / 2);
     const to = translateFor(spot.x, spot.y);
@@ -196,7 +196,7 @@
     // Swaps the legs from "tucked" to "stretched" (see frogbot.css).
     frog.classList.add("frogbot-hopping");
     try {
-      await animate(frog, keyframes, { duration: duration(HOP_MS), easing: "cubic-bezier(0.45, 0, 0.2, 1)" });
+      await animate(frog, keyframes, { duration: duration(ms), easing: "cubic-bezier(0.45, 0, 0.2, 1)" });
     } finally {
       frog.classList.remove("frogbot-hopping");
     }
@@ -304,6 +304,28 @@
 
       const rect = docRect(element);
       await this.faceTowards(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    },
+
+    // Scrolls an element to the middle of the window (as hopTo does) and waits for it to settle.
+    async scrollToShow(element) {
+      const gen = generation;
+      checkAlive(gen);
+      const r = element.getBoundingClientRect();
+      if (r.top >= 0 && r.bottom <= innerHeight) return;
+      element.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
+      if (quick()) await new Promise((resolve) => requestAnimationFrame(resolve));
+      else await waitForScrollToSettle(gen);
+      checkAlive(gen);
+    },
+
+    // A hop to a point (document coordinates), e.g. along a price chart; options.ms for a shorter
+    // hop, options.face: false to keep facing the way it was.
+    async hopToPoint(spot, options = {}) {
+      const gen = generation;
+      checkAlive(gen);
+      if (options.face !== false) await this.faceTowards(spot.x, spot.y);
+      checkAlive(gen);
+      await jump(spot, gen, options.ms || HOP_MS);
     },
 
     // The last hop, to a spot in the window (viewport coordinates). The frog switches to

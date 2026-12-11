@@ -41,7 +41,7 @@ os.environ.setdefault("SE_AVOID_STATS", "true")  # no Selenium Manager usage sta
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 
-from common import ROOT, SCREENS, finish, report, skip
+from common import ROOT, SCREENS, finish, report, skip, track
 
 # The extension under test: the repo, or an extracted store package.
 EXT = pathlib.Path(os.environ.get("FROGBOT_EXTENSION_DIR") or ROOT).resolve()
@@ -102,10 +102,10 @@ def make_driver(profile, scheme="light", downloads=None):
     o.add_argument(f"--disable-extensions-except={EXT}")
     o.add_experimental_option("excludeSwitches", ["disable-extensions"])
     try:
-        d = webdriver.Chrome(options=o)
+        d = track(webdriver.Chrome(options=o))
     except Exception:  # the browser occasionally fails to start on a busy machine: once more
         time.sleep(3)
-        d = webdriver.Chrome(options=o)
+        d = track(webdriver.Chrome(options=o))
     d.set_page_load_timeout(30)
     d.execute_cdp_cmd("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-color-scheme", "value": scheme}]})
     if downloads:

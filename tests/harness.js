@@ -394,7 +394,136 @@
     };
   }
 
-  const harness = { runTests, runScoreTests, runFactsTests, runSummaryTests };
+  // ---- Trade Analysis cases (tests/quote-cases.js) ----
+
+  function runQuoteTests(quote, summary, cases) {
+    const started = Date.now();
+    const results = [];
+    const close = (a, b) => (a == null && b == null) || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-9);
+    const push = (kind, name, got, problems) => results.push({ kind, name, text: name, got: [].concat(got).map(String), problems, pass: problems.length === 0 });
+    const show = (x) => JSON.stringify(x);
+
+    for (const [text, expected] of cases.numbers || []) {
+      const got = quote.parseNumber(text);
+      const problems = [];
+      if (expected === null) {
+        if (got) problems.push(`expected nothing, got ${show(got)}`);
+      } else if (!got) problems.push("not read");
+      else {
+        for (const [k, v] of Object.entries(expected)) if (k === "value" ? !close(got.value, v) : got[k] !== v) problems.push(`${k}: expected ${show(v)}, got ${show(got[k])}`);
+      }
+      push("number", `number "${text}"`, got ? show({ value: got.value, currency: got.currency, unitWord: got.unitWord, sign: got.sign }) : "null", problems);
+    }
+    for (const [text, expected] of cases.percents || []) {
+      const got = quote.parsePercent(text);
+      const v = got ? got.value : null;
+      push("percent", `percent "${text}"`, show(v), close(v, expected) ? [] : [`expected ${show(expected)}`]);
+    }
+    for (const [text, expected] of cases.ranges || []) {
+      const got = quote.parseRange(text);
+      const v = got ? [got.low.value, got.high.value] : null;
+      push("range", `range "${text}"`, show(v), show(v) === show(expected) ? [] : [`expected ${show(expected)}`]);
+    }
+    for (const [text, expected] of cases.dates || []) {
+      const t = quote.parseDate(text);
+      const v = t == null ? null : new Date(t).toISOString().slice(0, 10);
+      push("date", `date "${text}"`, show(v), v === expected ? [] : [`expected ${show(expected)}`]);
+    }
+    for (const [key, text, expected] of cases.values || []) {
+      const stat = quote.STATS.find((s) => s.key === key);
+      const got = stat ? quote.readValue(stat, text) : null;
+      const problems = [];
+      if (!stat) problems.push(`no stat "${key}"`);
+      else if (expected === null) {
+        if (got) problems.push(`expected nothing, got ${show(got)}`);
+      } else if (!got) problems.push("not read");
+      else for (const [k, v] of Object.entries(expected)) if (typeof v === "number" ? !close(got[k], v) : got[k] !== v) problems.push(`${k}: expected ${show(v)}, got ${show(got[k])}`);
+      push("value", `${key} "${text}"`, got ? show({ value: got.value, low: got.low, high: got.high, percent: got.percent, raw: got.raw }) : "null", problems);
+    }
+    for (const [label, expected] of cases.labels || []) {
+      const got = quote.statFor(label);
+      const key = got ? got.key : null;
+      push("label", `label "${label}"`, show(key), key === expected ? [] : [`expected ${show(expected)}`]);
+    }
+
+    // History rows as written (strings) become numbers the way findHistory reads table cells.
+    const cell = (v) => {
+      if (typeof v === "number") return v;
+      const n = quote.parseNumber(v);
+      return n ? n.value : null;
+    };
+    const toRows = (rows) => rows.map((r) => ({
+      date: typeof r.date === "number" ? r.date : quote.parseDate(r.date),
+      open: cell(r.open), high: cell(r.high), low: cell(r.low), close: cell(r.close),
+      adjClose: r.adjClose == null ? null : cell(r.adjClose), volume: r.volume == null ? null : cell(r.volume),
+    }));
+    const statsOf = (rows) => quote.historyStats(toRows(rows), { currency: "USD", decimals: 2 });
+
+    for (const c of cases.histories || []) {
+      const h = statsOf(c.rows);
+      const problems = [];
+      const e = c.expected;
+      if (h.n !== e.n) problems.push(`rows used: expected ${e.n}, got ${h.n}`);
+      if (h.skipped !== e.skipped) problems.push(`rows skipped: expected ${e.skipped}, got ${h.skipped}`);
+      for (const [key, want] of Object.entries(e)) {
+        if (key === "n" || key === "skipped") continue;
+        const got = h.stats.find((s) => s.key === key);
+        if (want === null) {
+          if (got) problems.push(`${key}: expected none, got ${got.display}`);
+          continue;
+        }
+        if (!got) {
+          problems.push(`${key}: missing`);
+          continue;
+        }
+        for (const [k, v] of Object.entries(want)) {
+          const g = got[k];
+          const ok = k === "value" ? close(g, v) : show(g) === show(v);
+          if (!ok) problems.push(`${key}.${k}: expected ${show(v)}, got ${show(g)}`);
+        }
+      }
+      push("history", c.name, h.stats.map((s) => `${s.label}: ${s.display}${s.detail ? ` (${s.detail})` : ""}`), problems);
+    }
+
+    for (const c of cases.context || []) {
+      const h = c.rows ? statsOf(c.rows) : null;
+      const got = quote.contextLines(c.q, h).map((l) => l.text);
+      push("context", c.name, got, show(got) === show(c.expected) ? [] : [`expected ${show(c.expected)}`]);
+    }
+
+    for (const [text, expected] of cases.wording || []) {
+      const got = quote.wordingProblem(text);
+      const problems = (got && got.toLowerCase()) === (expected && expected.toLowerCase()) ? [] : [`expected ${show(expected)}, got ${show(got)}`];
+      push("wording", `wording "${text}"`, show(got), problems);
+    }
+
+    // The checker: the calculated facts from dataset A, made by the calculator (or copied: forged).
+    const historyA = (cases.histories || [])[0];
+    for (const c of cases.checker || []) {
+      const q = { stats: new Map(), price: null, change: null, time: null, currency: "USD", history: { rows: toRows(historyA.rows) } };
+      let built = quote.facts(q).facts;
+      if (c.forged) built = built.map((f) => ({ ...f, trade: { ...f.trade } }));
+      const got = summary.checkSummary(c.text, built, [], { wording: quote.wordingProblem, calculated: quote.isCalculated });
+      const kept = got.sentences.length > 0;
+      const lines = [...got.sentences.map((s) => `kept: ${s.text}`), ...got.dropped.map((d) => `dropped: ${d.text} (${d.reason})`)];
+      push("checker", `${c.name}: ${c.text}`, lines, kept === c.keep ? [] : [`expected ${c.keep ? "kept" : "dropped"}`]);
+    }
+
+    const passed = results.filter((r) => r.pass).length;
+    const byKind = {};
+    for (const r of results) {
+      byKind[r.kind] = byKind[r.kind] || { passed: 0, total: 0 };
+      byKind[r.kind].total += 1;
+      if (r.pass) byKind[r.kind].passed += 1;
+    }
+    return {
+      results,
+      byKind,
+      summary: { total: results.length, passed, failed: results.length - passed, accuracy: results.length ? Math.round((passed / results.length) * 1000) / 10 : null, ms: Date.now() - started },
+    };
+  }
+
+  const harness = { runTests, runScoreTests, runFactsTests, runSummaryTests, runQuoteTests };
   if (typeof window !== "undefined") window.FrogbotTestHarness = harness;
   if (typeof module !== "undefined" && module.exports) module.exports = harness;
 })();
