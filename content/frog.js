@@ -390,7 +390,7 @@
     // passes its own). On the line the frog faces the way it's going, tilted with the slope (up to
     // RIDE_TILT). A soft shadow follows it along the line, shrinking and fading in mid-air, and
     // each landing leaves a ripple (options.flat: a rise or fall smaller than this, in px, is flat;
-    // Infinity for all grey). options.onLand(i, { ripple, angle, x, y }) after each landing.
+    // Infinity for all grey; options.maxHeight: a lower cap on each hop's height, px). options.onLand(i, { ripple, angle, x, y }) after each landing.
     async ride(landings, options = {}) {
       const gen = generation;
       checkAlive(gen);
@@ -420,7 +420,7 @@
           const timeLeft = Math.max(0, total - (performance.now() - began));
           const ms = Math.max(30, Math.round((timeLeft * weights[i]) / weightLeft) - RIDE_FRAME_MS);
           weightLeft -= weights[i];
-          const height = Math.min(80, 6 + 0.12 * lengths[i] + 0.4 * Math.abs(dy));
+          const height = Math.min(i ? options.maxHeight || 80 : 80, 6 + 0.12 * lengths[i] + 0.4 * Math.abs(dy));
           // Facing: the first hop turns towards where it lands; along the line, the way it's going,
           // tilted with the slope. (The artwork faces down the page: 0deg; facing right is -90deg.)
           const travel = (Math.atan2(dy, dx) * 180) / Math.PI;

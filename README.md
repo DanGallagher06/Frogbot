@@ -264,7 +264,9 @@ Held-out accuracy: to be measured.
 - **Step 27: the chart ride.** In Trade Analysis the frog rides the price chart's line: an SVG
   chart's line, or a canvas chart's traced from its pixels, landing on its turning points, with
   hops scaled to the swings, facing and tilt, a shadow, ripples coloured by rise and fall, and a
-  finish on the price; an arc when the line can't be found. Decoration only.
+  finish on the price; small hops across the chart's top when the line can't be found. It rides the
+  main chart (linked to the selected time range, nearest the price), not mini or all-time charts.
+  Decoration only.
 
 - **Step 26: Trade Analysis mode.** Quote pages for stocks, ETFs and crypto: the stats read in
   any layout (tables, definition lists, tiles, "label value" lines), ranges as one fact with a low
@@ -480,7 +482,7 @@ python tests/browser/run_all.py --skip-live
 | `test_summary.py` | The summary on each page, its links, Copy summary, the remembered open/closed state |
 | `test_ai_summary.py` | The AI summary with a stand-in model: every availability state, the download button, checking, fallback, aborting, clean-up |
 | `test_modes.py` | Modes: page types on every test page, the demo and the saved copies (reported per page); Analyst's targets, catches without hopping, margin marks (layout unchanged, only scored blocks above 150, removed on Escape and on a rerun), the expanded view at the end, its exports and Escape/×, its pace, Quick hop and reduced motion; the header mode menu (keyboard, Escape, a full clean-up and rerun both ways); suggestions with a stand-in mode; in the installed extension, the popup's switcher (click, arrow keys, focus), the remembered mode, the shortcut using it, per-site memory on and off, clearing and the 200-site cap, and the options page; screenshots in `test-pages/local/screens/step25/` |
-| `test_chart_ride.py` | The chart ride (step 27) on `quote.html`'s SVG chart and its canvas variant: the price line chosen over grid lines, volume bars, the shaded area and the dashed previous-close line; landings on the line (within 3px) at its start, turning points and end (at most 12); the frog sitting on the line, facing right and tilted with the slope (up to 15 degrees); ripples (colour by rise, fall or flat; faded in about 400ms and removed); the shadow; the frog never taking clicks; the finish on the price; about 2 seconds (0.8 with Quick hop); reduced motion skipping it; the arc fallback for two equal lines, a blank canvas and an unreadable one; the card and the CSV identical with the SVG chart, the canvas chart and no chart; `crypto.html`'s canvas; exact restore; the saved corpus quote pages (traced or fallback, and how many landings, reported); GIFs of the ride and stills mid-hop in `test-pages/local/screens/step27/` |
+| `test_chart_ride.py` | The chart ride (step 27) on `quote.html`'s SVG chart and its canvas variant: the price line chosen over grid lines, volume bars, the shaded area and the dashed previous-close line; landings on the line (within 3px) at its start, turning points and end (at most 12); the frog sitting on the line, facing right and tilted with the slope (up to 15 degrees); ripples (colour by rise, fall or flat; faded in about 400ms and removed); the shadow; the frog never taking clicks; the finish on the price; about 2 seconds (0.8 with Quick hop); reduced motion skipping it; the fallback (6-8 small hops across the top third, never one big bounce) for two equal lines, a blank canvas and an unreadable one; which chart is ridden when there are several (`quote.html?charts=`: range tabs with a smaller or a bigger all-time chart, SVG and canvas; a mini chart and a sparkline; a bigger chart far from the price; the main chart still loading), with the debug log of the choice; a steady climb ridden in 6 or more landings; the card and the CSV identical with the SVG chart, the canvas chart and no chart; `crypto.html`'s canvas; exact restore; the saved corpus quote pages (traced or fallback, and how many landings, reported); GIFs of the ride and stills mid-hop in `test-pages/local/screens/step27/` |
 | `test_trade.py` | Trade Analysis on `quote.html` and `crypto.html`: on a page that enforces Trusted Types (Reader and Trade Analysis to their cards, the expanded view, Save as PDF); a quote built late (`quote.html?late=MS`: the wait for the price, giving up after 4 seconds, no wait without a ticker); the stats read (the analyst target only in Valuation, never on the card, in context lines or given to the AI), price, change, quote and capture times, range bars, the key stats grid, every price history figure against values worked out in Python from the page's table, a figure's explanation and its highlighted rows, context lines, wording, Recapture, the CSV (v1 columns, "calculated"), the expanded view's sections, the chart ride (along the line, left to right, on the SVG and the canvas charts; details in `test_chart_ride.py`), Quick hop, reduced motion, suggestions both ways, the AI summary (a mock) losing advice wording and its own sums, exact restore; the saved real quote pages when present (Yahoo Finance quote, historical data and markets pages, Google Finance stock and ETF pages, CoinMarketCap), each checked against what the page shows, with what was found and missed reported; screenshots in `test-pages/local/screens/step26/` |
 | `test_extension.py` | The installed extension in Chrome for Testing: the welcome page (once on install, not on restart, update or reload), the demo's full run, the shortcut (a real key press), the popup, the options page; screenshots of each, light and dark |
 
@@ -566,7 +568,11 @@ the runner skips them, so it reports "No held-out cases yet" until real ones are
   ride, `?chart=canvas` swaps the SVG for the same chart drawn on a canvas (at twice the
   resolution); `?chart=two` draws two equally strong lines, `?chart=blank` leaves the canvas
   empty, `?chart=tainted` draws a local image on it (so it can't be read), and `?chart=none`
-  removes the chart. `?late=MS` builds the page's content MS milliseconds after loading, for Trade
+  removes the chart. `?charts=` adds other charts, for which one the frog rides: `two` (range
+  tabs on the main chart and a smaller all-time chart), `big-lifetime` (the all-time chart bigger),
+  `mini` (a small chart and a sparkline above the main one), `loading` (the main chart a "Loading
+  Data" box with the tabs, and a drawn all-time chart) and `near` (a bigger unlabelled chart far
+  down the page). `?late=MS` builds the page's content MS milliseconds after loading, for Trade
   Analysis's wait for the price.
 - `test-pages/crypto.html`: a fictional coin ("Padcoin", PAD): a percent-only change, a canvas
   chart, 24-hour figures, circulating supply, an all-time high with its date and a 14-row price
@@ -947,8 +953,16 @@ nothing new.
   (`Frogbot.setArt()`), and Save as PDF fills its print frame's own empty document.
 - **The chart ride** (step 27, `chartRide()` in `quote.js`, `Frogbot.ride()` in `frog.js`):
   decoration only. Nothing read from the chart reaches a fact, the card, the context lines, a
-  summary or an export, and the line's shape is never used as data. The main chart is the largest
-  visible one. On an SVG chart the price line is the most prominent stroked line running left to
+  summary or an export, and the line's shape is never used as data. The chart ridden is the main
+  price chart the user is looking at, not simply the largest (`findChart()`): mini charts (a fifth
+  of the largest's area or less) and history widgets ("all-time", "lifetime", "history", "compare"
+  in the chart's labels or its heading) are left out when there's another chart; then a chart
+  linked to a time-range control (1D/5D/1M/1Y/All tabs in its section, whichever is selected) comes
+  first, then the chart nearest the page's price, then the one most visible in the window, then the
+  larger. A box over a drawn chart (a hover layer) counts as that chart; a chart's box with nothing
+  drawn yet ("Loading Data") is chosen only when it's the one with the range tabs. In debug mode the
+  console shows the chart chosen and why, every candidate, and whether the ride traced the line or
+  fell back (with the reason). On an SVG chart the price line is the most prominent stroked line running left to
   right across at least half the chart (pieces that carry on from one another, like a session's line
   and the after-hours line, are joined); grid lines, axes and frames, volume bars, filled areas,
   dashed reference lines, axis labels and hidden tooltips are ignored. On a canvas the line is
@@ -957,13 +971,15 @@ nothing new.
   columns, thin, moving smoothly from column to column, not flat like a grid line, not standing on a
   baseline like volume bars). The frog lands on the line's start, its turning points (peaks and
   dips; wiggles under 4% of the line's height are ignored) and its end, at most 12 landings (the
-  least prominent turning points go first). If the canvas can't be read (cross-origin), is blank,
-  has two equally strong lines, or the trace has gaps or jumps, or the chart isn't a line chart,
-  the frog rides a gentle arc across the chart's top third instead. Each hop's height and time
+  least prominent turning points go first); a line with few turning points (a steady climb) gets
+  landings along it in its widest gaps, at least 6 in all. If the canvas can't be read (cross-origin), is blank,
+  has two equally strong lines, or the trace has gaps or jumps, or the chart isn't a line chart or
+  isn't drawn yet, the frog makes 7 small hops (14px high at most) left to right along a gentle
+  wave across the chart's top third instead, never one big bounce. Each hop's height and time
   grow with its length (small quick hops on flat stretches, bigger leaps on big swings); on the
   line the frog faces the way it's going and tilts with the slope (up to 15 degrees); a soft
   shadow under it shrinks and fades in mid-air; each landing leaves a ring that fades in about
-  400ms (green after a rise, coral after a fall, grey when flat; always grey on the arc). The
+  400ms (green after a rise, coral after a fall, grey when flat; always grey on the fallback). The
   ride takes about 2 seconds whatever the chart's width (0.8 with Quick hop); reduced motion skips
   it. It finishes with a last hop off the end of the line onto the page's price and a tongue
   flick. Nothing stays on the chart, and none of it takes the page's clicks.

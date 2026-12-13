@@ -42,7 +42,7 @@ QUOTE, CRYPTO, CORPUS = T.QUOTE, T.CRYPTO, T.CORPUS
 # What the page sees of the ride: each ripple (kind, where, its colour, when added and removed),
 # the shadow's opacity and scale and whether the frog would take a click, every frame. Also pauses
 # all animations mid-hop when asked (window.__pauseAt: landings after which to pause), for stills.
-WATCH = """window.__ride = { ripples: [], shadow: [], sampled: 0, blocked: 0, shadowSeen: false, shadowGone: false, paused: null };
+WATCH = """window.__ride = { ripples: [], shadow: [], sampled: 0, blocked: 0, shadowSeen: false, shadowGone: false, paused: null, frogY: [] };
 window.__pauseAt = window.__pauseAt || [];
 new MutationObserver((list) => {
   for (const m of list) {
@@ -75,6 +75,7 @@ new MutationObserver((list) => {
     __ride.sampled += 1;
     if (at && at.closest('[data-frogbot]')) __ride.blocked += 1;
     const hops = (window.__frogbotStats || {}).chartHops || 0;
+    if (hops >= 1) __ride.frogY.push(r.top + r.height / 2 + scrollY);
     if (__ride.paused == null && __pauseAt.length && hops === __pauseAt[0] && frog.classList.contains('frogbot-hopping')) {
       const a = frog.getAnimations()[0];
       const t = a && a.effect.getComputedTiming();
@@ -290,18 +291,74 @@ def quick_and_reduced(d):
         rd.quit()
 
 
+def lift_after_first(ride, w):
+    """How far above its highest landing the frog rose after the first hop (the hops along the chart), px."""
+    frog = [y for _, y in ride.get("frog", [])]
+    return round(min(frog) - min(w["frogY"]), 1) if frog and w.get("frogY") else None
+
+
 def fallback_checks(d):
     for query, reason in (("?chart=two", "several lines"), ("?chart=blank", "blank"), ("?chart=tainted", "unreadable")):
         before, done, st, w = ride_run(d, QUOTE, query, speed="quick")
         ride = st.get("ride") or {}
         box = d.execute_script("const r = document.querySelector('canvas.chart').getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.right + scrollX, r.bottom + scrollY]")
         lm = ride.get("landings", [])
-        report(f"fallback {query}: the arc across the top of the chart ({reason}), grey ripples, the run completes",
-               done and ride.get("kind") == "arc" and ride.get("reason") == reason and len(lm) == 6
-               and all(box[0] <= x <= box[2] and box[1] <= y <= box[1] + (box[3] - box[1]) * 0.5 for x, y in lm) and all(r["kind"] == "flat" for r in w["ripples"]) and T.card(d)["shown"],
+        third = box[1] + (box[3] - box[1]) / 3
+        report(f"fallback {query}: 6-8 small hops left to right across the top third of the chart ({reason}), grey ripples, the run completes",
+               done and ride.get("kind") == "path" and ride.get("reason") == reason and 6 <= len(lm) <= 8
+               and all(box[0] <= x <= box[2] and box[1] <= y <= third for x, y in lm) and all(b[0] > a[0] for a, b in zip(lm, lm[1:]))
+               and all(r["kind"] == "flat" for r in w["ripples"]) and len(w["ripples"]) == len(lm) and T.card(d)["shown"],
                json.dumps({k: ride.get(k) for k in ("kind", "reason", "landings", "ripples")}))
+        spread = max(y for _, y in lm) - min(y for _, y in lm) if lm else None
+        lift = lift_after_first(ride, w)
+        report(f"fallback {query}: never one big bounce (the path's landings within 10% of the chart's height; each hop along it 20px high at most)",
+               spread is not None and spread <= 0.1 * (box[3] - box[1]) and lift is not None and lift <= 20, f"spread {spread}px, highest hop {lift}px")
         T.close_all(d)
         report(f"fallback {query}: Escape restores the page exactly", d.execute_script("return document.body.innerHTML") == before)
+
+
+# Which chart is ridden when there are several (?charts= on quote.html): the selector of the one
+# expected, the ride's kind, and why it's chosen.
+CHOICES = (
+    ("?charts=two", ".price-chart-panel svg.chart", "svg", "linked to a time-range control", "a main chart with range tabs (1M selected) and a smaller all-time chart"),
+    ("?charts=big-lifetime", ".price-chart-panel svg.chart", "svg", "linked to a time-range control", "a main chart with range tabs and a bigger all-time chart"),
+    ("?charts=two&chart=canvas", ".price-chart-panel canvas.chart", "canvas", "linked to a time-range control", "a canvas main chart with range tabs and an SVG all-time chart"),
+    ("?charts=mini", "svg.chart", "svg", "the main chart", "a mini chart and a sparkline above the main chart"),
+    ("?charts=near", "svg.chart", "svg", "nearest the price", "a bigger, unlabelled chart far down the page"),
+    ("?charts=loading", ".chart-container", "path", "linked to a time-range control (not drawn yet)", "the main chart still loading, a drawn all-time chart"),
+)
+
+
+def choice_checks(d):
+    for query, selector, kind, why, desc in CHOICES:
+        logs = "window.__logs = []; { const log = console.log; console.log = (...a) => { window.__logs.push(a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ')); log(...a); }; } window.__frogbotDebug = true;"
+        before, done, st, w = ride_run(d, QUOTE, query, speed="quick", extra_js=logs)
+        ride = st.get("ride") or {}
+        chosen = (ride.get("chart") or {}).get("chosen") or {}
+        want = d.execute_script(f"const r = document.querySelector({json.dumps(selector)}).getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.right + scrollX, r.bottom + scrollY, r.width, r.height]")
+        box = chosen.get("box") or [0, 0, 0, 0]
+        same = abs(box[0] - want[0]) <= 2 and abs(box[1] - want[1]) <= 2 and abs(box[2] - want[4]) <= 3 and abs(box[3] - want[5]) <= 3
+        lm = ride.get("landings", [])
+        inside = lm and all(want[0] - 2 <= x <= want[2] + 2 and want[1] - 2 <= y <= want[3] + 2 for x, y in lm)
+        report(f"chart choice {query}: {desc}: rides {selector} ({why}), {kind}",
+               done and same and ride.get("kind") == kind and ride["chart"]["reason"] == why and inside and len(w["ripples"]) == len(lm),
+               json.dumps({"chosen": chosen, "want": want, "kind": ride.get("kind"), "reason": ride.get("reason"), "why": (ride.get("chart") or {}).get("reason"), "landings": lm})[:600])
+        logged = d.execute_script("return window.__logs.filter(l => l.startsWith('Frogbot: chart'))")
+        report(f"chart choice {query}: debug mode logs the chart chosen, the candidates and the ride (traced or fallback, with the reason)",
+               len(logged) == 2 and why in logged[0] and "candidates:" in logged[0] and (("fallback: " + str(ride.get("reason"))) in logged[1] if kind == "path" else "(traced)" in logged[1]),
+               json.dumps(logged)[:400])
+        T.close_all(d)
+        report(f"chart choice {query}: Escape restores the page exactly", d.execute_script("return document.body.innerHTML") == before)
+    # A line with few turning points (the all-time chart's steady climb) still gets several landings
+    # along it, so the ride follows it rather than leaping it in a bound or two.
+    T.load_page(d, QUOTE, query="?charts=two")
+    d.execute_script(T.QUOTE_JS)
+    got = d.execute_script("""const c = FrogbotQuote.findChart(document.querySelector('section.panel'));
+      const r = c && FrogbotQuote.chartRide(c); return r && { kind: r.kind, turning: r.turning, landings: r.landings.map(p => [Math.round(p.x), Math.round(p.y)]) };""")
+    xs = [x for x, _ in (got or {}).get("landings", [])]
+    gaps = [b - a for a, b in zip(xs, xs[1:])]
+    report("a steady climb (few turning points) is ridden in 6 or more landings along the line, none of them a leap over half the chart",
+           got and got["kind"] == "svg" and 6 <= len(xs) <= 12 and gaps and max(gaps) < 0.5 * (xs[-1] - xs[0]), json.dumps(got))
 
 
 def nothing_from_chart(d):
@@ -370,6 +427,7 @@ def main():
         ride_checks(d, "canvas", "?chart=canvas", "canvas")
         quick_and_reduced(d)
         fallback_checks(d)
+        choice_checks(d)
         nothing_from_chart(d)
         crypto_check(d)
         corpus_checks(d)

@@ -8,7 +8,11 @@ table (newest first, with a dividend line and an adjusted close column). For the
 27) the page can swap its SVG chart for a canvas: quote.html?chart=canvas draws the same chart on a
 canvas (at twice the resolution); ?chart=two draws two equally strong lines, ?chart=blank leaves
 the canvas empty, ?chart=tainted draws the chart and then a local image (so the canvas can't be
-read), and ?chart=none removes the chart. ?late=MS builds the page's content MS milliseconds after
+read), and ?chart=none removes the chart. ?charts= adds other charts, for which one the frog rides: two
+(range tabs on the main chart and a smaller all-time chart), big-lifetime (the all-time chart bigger
+than the main one), mini (a small chart and a sparkline above it), loading (the main chart a
+"Loading Data" box with the tabs, and a drawn all-time chart), near (a bigger unlabelled chart far
+down the page). ?late=MS builds the page's content MS milliseconds after
 loading (as pages that draw their quote with scripts do), for Trade Analysis's wait for the price. The coin page has a canvas chart, stats
 in a grid, and a 14-row history (oldest first, prices written with $ and commas, volume as "$32.6B").
 
@@ -259,6 +263,84 @@ def stock_page():
       const img = new Image();
       img.onload = () => c.drawImage(img, 600, 230, 16, 16);
       img.src = "../assets/icon-16.png";
+    }}
+  }})();
+  // Several charts (which one Frogbot rides), ?charts=: two (range tabs on the main chart, 1M
+  // selected, and a smaller all-time chart lower down), big-lifetime (the same with the all-time
+  // chart bigger than the main one), mini (a small chart and a sparkline above the main chart, no
+  // tabs), loading (the main chart not drawn yet, a "Loading Data" box with the tabs, and a drawn
+  // all-time chart), near (no tabs; a bigger, unlabelled chart far down the page).
+  (() => {{
+    const variant = new URLSearchParams(location.search).get("charts");
+    if (!variant) return;
+    const NS = "http://www.w3.org/2000/svg";
+    const main = document.querySelector(".chart");
+    const make = (tag, attrs, parent) => {{
+      const el = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      if (parent) parent.appendChild(el);
+      return el;
+    }};
+    // A line chart w x h: a steady climb (an all-time history) or a wiggle, as an SVG polyline.
+    const lineChart = (w, h, shape, label, cls) => {{
+      const svg = make("svg", {{ class: cls, width: w, height: h, viewBox: `0 0 ${{w}} ${{h}}`, role: "img", "aria-label": label }});
+      svg.style.display = "block";
+      make("path", {{ d: `M10,${{h - 12}} H${{w - 10}}`, stroke: "#c9cdd1", fill: "none" }}, svg);
+      const pts = [];
+      for (let i = 0; i <= 60; i++) {{
+        const t = i / 60;
+        const y = shape === "climb" ? h - 16 - (h - 36) * Math.pow(t, 2.4) - 4 * Math.sin(t * 19) : h / 2 + (h / 3) * Math.sin(t * 9) * Math.cos(t * 4);
+        pts.push(`${{(10 + (w - 20) * t).toFixed(1)}},${{Math.max(4, Math.min(h - 14, y)).toFixed(1)}}`);
+      }}
+      make("polyline", {{ points: pts.join(" "), fill: "none", stroke: "#2a5bd7", "stroke-width": 2 }}, svg);
+      return svg;
+    }};
+    const tabs = (selected) => {{
+      const bar = document.createElement("div");
+      bar.className = "range-tabs";
+      bar.setAttribute("role", "tablist");
+      bar.style.cssText = "display:flex;gap:6px;margin:8px 0;font:13px system-ui,sans-serif";
+      for (const t of ["1D", "5D", "1M", "6M", "1Y", "All"]) {{
+        const b = document.createElement("button");
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", String(t === selected));
+        if (t === selected) b.className = "active";
+        b.textContent = t;
+        bar.appendChild(b);
+      }}
+      return bar;
+    }};
+    const panel = (title, chart) => {{
+      const s = document.createElement("section");
+      s.className = "panel";
+      const h = document.createElement("h2");
+      h.textContent = title;
+      s.append(h, chart);
+      return s;
+    }};
+    const after = document.querySelector("ul.book");
+    if (variant === "two" || variant === "big-lifetime" || variant === "loading") {{
+      const box = document.createElement("div");
+      box.className = "price-chart-panel";
+      main.replaceWith(box);
+      box.appendChild(tabs("1M"));
+      if (variant === "loading") {{
+        const wait = document.createElement("div");
+        wait.className = "chart-container";
+        wait.style.cssText = "width:640px;height:280px;display:flex;align-items:center;justify-content:center;background:#f6f7f8;font:14px system-ui,sans-serif";
+        wait.textContent = "Loading Data. Please wait, we are loading chart data";
+        box.appendChild(wait);
+      }} else box.appendChild(main);
+      const big = variant === "big-lifetime";
+      after.after(panel("Pondweed all-time price history", lineChart(big ? 760 : 420, big ? 320 : 170, "climb", "All-time price chart", "lifetime-chart")));
+    }} else if (variant === "mini") {{
+      const peers = document.createElement("div");
+      peers.className = "peers";
+      peers.append(lineChart(250, 104, "wiggle", "Peer stock chart", "mini-chart"), lineChart(120, 32, "wiggle", "Sparkline", "sparkline"));
+      main.before(peers);
+    }} else if (variant === "near") {{
+      const far = lineChart(720, 300, "wiggle", "Index chart", "index-chart");
+      document.querySelector("article").appendChild(far);
     }}
   }})();
 </script>

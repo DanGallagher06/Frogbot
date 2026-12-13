@@ -838,10 +838,11 @@
 
   // The price chart, for the frog's ride only (step 27). Decoration: nothing read here reaches a
   // fact, the card, the context lines, a summary or an export, and the line's shape is never data.
-  // The main chart is the largest visible one: an SVG with a price line, or a canvas; failing those,
-  // the box of anything that says it's a chart (the frog then rides an arc across its top).
+  // The main chart is chosen by findChart below: an SVG with a price line, or a canvas; failing
+  // those, the box of anything that says it's a chart (the frog then hops across its top).
   const MIN_CHART = { w: 240, h: 100 };
   const RIDE_MAX = 12; // landings, the start and end included
+  const RIDE_MIN = 6; // on a traced line with few turning points, more landings along it
 
   function chartBox(el) {
     const r = el.getBoundingClientRect();
@@ -936,34 +937,137 @@
     return best ? best.map((p) => ({ shape: p.shape, reversed: p.reversed })) : null;
   }
 
-  function findChart(scope) {
+  // The main price chart: the one the user is looking at, not simply the largest. Candidates are
+  // drawn charts (an SVG with a price line, a canvas; stacked canvases of the same size count as
+  // one) and, for a chart that isn't drawn yet, the box of anything that says it's a chart. Mini
+  // charts (sparklines, a fifth of the largest's area or less) and history widgets ("all-time",
+  // "lifetime", "history", "compare", from the chart's labels or its nearest heading) are left out
+  // when anything else is there. Then, in order: a chart linked to a time-range control (1D, 7D,
+  // 1M, 1Y, All tabs, in its section), whatever range is selected; the chart nearest the page's
+  // price (within 200px counts as equally near); the chart most visible in the window; the larger.
+  // A drawn chart beats a box unless only the box has the range control (the main chart, still
+  // loading). Returns the chart with `choice` ({ reason, candidates }) for debug mode.
+  const RANGE_LABEL = /^(?:1\s?d|24\s?h|5\s?d|7\s?d|1\s?w|1\s?m|3\s?m|6\s?m|ytd|1\s?y|3\s?y|5\s?y|10\s?y|all|max)$/i;
+  const HISTORY_WIDGET = /all[\s-]?time|life\s?time|price history|historical|\bhistory\b|compar(?:e|ison)/i;
+  const SELECTED = (e) => e.getAttribute("aria-selected") === "true" || e.getAttribute("aria-pressed") === "true" || e.getAttribute("aria-checked") === "true" ||
+    (e.getAttribute("aria-current") && e.getAttribute("aria-current") !== "false") || e.getAttribute("data-state") === "active" ||
+    /(?:^|[\s_-])(?:active|selected|current|checked|is-active)(?:$|[\s_-])/i.test(typeof e.className === "string" ? e.className : "");
+
+  // A time-range control in the chart's section (up to 8 levels up): at least three range labels
+  // that aren't inside the chart itself. { labels, selected, level, first } or null. (findChart
+  // gives a control to the chart nearest it, so a chart further down the same page doesn't share it.)
+  function rangeControl(el) {
+    let a = el.parentElement;
+    for (let i = 0; a && i < 8 && a !== document.body; i++, a = a.parentElement) {
+      const items = [];
+      for (const e of a.querySelectorAll("button, a, li, span, div, label, [role=tab], [role=radio], [role=button]")) {
+        if (el.contains(e) || e.children.length > 1) continue;
+        const t = collapse(e.textContent);
+        if (t.length <= 4 && RANGE_LABEL.test(t)) items.push([t, e]);
+      }
+      const labels = [...new Set(items.map(([t]) => t.toUpperCase()))];
+      if (labels.length >= 3) {
+        const on = items.find(([, e]) => SELECTED(e) || (e.parentElement && e.parentElement.children.length === 1 && SELECTED(e.parentElement)));
+        return { labels, selected: on ? on[0] : null, level: i, first: items[0][1] };
+      }
+    }
+    return null;
+  }
+
+  // A history widget: its own labels (aria-label, title, class, id: the chart's and its nearest
+  // containers') or the nearest heading before it say all-time, lifetime, history or compare.
+  function historyWidget(el, headings) {
+    let a = el;
+    for (let i = 0; a && i < 5 && a !== document.body; i++, a = a.parentElement) {
+      const words = [a.getAttribute("aria-label"), a.getAttribute("title"), a.id, typeof a.className === "string" ? a.className : ""].filter(Boolean).join(" ").replace(/[_-]+/g, " ");
+      if (HISTORY_WIDGET.test(words)) return true;
+    }
+    let heading = null;
+    for (const h of headings) {
+      if (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) heading = h;
+      else break;
+    }
+    return Boolean(heading && HISTORY_WIDGET.test(collapse(heading.textContent)));
+  }
+
+  function findChart(scope, options = {}) {
     const found = [];
     for (const svg of scope.querySelectorAll("svg")) {
       if (svg.closest("[data-frogbot]") || svg.ownerSVGElement) continue;
       const r = chartBox(svg);
       if (!r) continue;
       const parts = svgPriceLine(svg, r);
-      if (parts) found.push({ kind: "svg", el: svg, line: parts[0].shape, parts, area: r.width * r.height });
+      if (parts) found.push({ kind: "svg", el: svg, line: parts[0].shape, parts, r });
     }
+    const canvases = [];
     for (const canvas of scope.querySelectorAll("canvas")) {
       if (canvas.closest("[data-frogbot]")) continue;
       const r = chartBox(canvas);
-      if (r) found.push({ kind: "canvas", el: canvas, area: r.width * r.height });
+      if (r) canvases.push({ kind: "canvas", el: canvas, r });
     }
-    if (found.length) {
-      found.sort((a, b) => b.area - a.area);
-      const best = found[0];
-      // Charts often stack canvases of the same size (the line on one, the crosshair on another):
-      // all of them, largest first, to be traced in turn.
-      if (best.kind === "canvas") best.layers = found.filter((c) => c.kind === "canvas" && Math.abs(c.area - best.area) < best.area * 0.05).map((c) => c.el);
-      return best;
+    // Stacked canvases (the line on one, the crosshair on another): one chart, traced layer by layer.
+    for (const c of canvases.sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height)) {
+      const same = found.find((f) => f.kind === "canvas" && Math.abs(f.r.left - c.r.left) < 4 && Math.abs(f.r.top - c.r.top) < 4 && Math.abs(f.r.width - c.r.width) < 8 && Math.abs(f.r.height - c.r.height) < 8);
+      if (same) same.layers.push(c.el);
+      else found.push({ ...c, layers: [c.el] });
     }
+    const drawn = found.map((f) => f.el);
+    const boxes = [];
     for (const el of scope.querySelectorAll("[class*='chart' i], [id*='chart' i], [aria-label*='chart' i], [role='img'][aria-label*='price' i]")) {
-      if (el.closest("[data-frogbot]")) continue;
+      if (el.closest("[data-frogbot]") || el instanceof SVGElement || el.tagName === "CANVAS" || drawn.some((d) => el.contains(d) || d.contains(el))) continue;
       const r = chartBox(el);
-      if (r) return { kind: "box", el, area: r.width * r.height };
+      // A box over a drawn chart (a hover or crosshair layer) is that chart, not another one.
+      const over = (f) => Math.max(0, Math.min(f.r.right, r.right) - Math.max(f.r.left, r.left)) * Math.max(0, Math.min(f.r.bottom, r.bottom) - Math.max(f.r.top, r.top));
+      if (r && !found.some((f) => over(f) > 0.5 * Math.min(f.r.width * f.r.height, r.width * r.height))) boxes.push({ kind: "box", el, r });
     }
-    return null;
+    // Of nested chart boxes, the innermost (the chart's own box, not the section around it).
+    const inner = boxes.filter((b) => !boxes.some((o) => o !== b && b.el.contains(o.el)));
+    const all = [...found, ...inner];
+    if (!all.length) return null;
+
+    const headings = [...document.querySelectorAll("h1, h2, h3, h4, [role=heading]")];
+    const near = options.near && options.near.isConnected ? options.near.getBoundingClientRect() : null;
+    const maxArea = Math.max(...all.map((c) => c.r.width * c.r.height));
+    for (const c of all) {
+      const { r } = c;
+      c.area = r.width * r.height;
+      c.range = rangeControl(c.el);
+      c.history = historyWidget(c.el, headings);
+      c.mini = c.area <= maxArea * 0.2 || r.height < 120;
+      c.distance = near ? Math.hypot(r.left + r.width / 2 - (near.left + near.width / 2), Math.max(0, r.top - near.bottom, near.top - r.bottom)) : null;
+      const w = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
+      const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+      c.visible = w * h;
+    }
+    for (const c of all) {
+      if (c.range && all.some((o) => o !== c && o.range && o.range.first === c.range.first && o.range.level < c.range.level)) c.range = null;
+    }
+    let pool = all.filter((c) => !c.mini && !c.history);
+    let reason = "the main chart";
+    if (!pool.length) {
+      pool = all.filter((c) => !c.mini);
+      if (!pool.length) pool = all;
+      reason = "the only charts are mini or history charts";
+    }
+    const ranged = pool.filter((c) => c.range);
+    if (ranged.length) {
+      pool = ranged;
+      reason = "linked to a time-range control";
+    }
+    if (pool.some((c) => c.kind !== "box")) pool = pool.filter((c) => c.kind !== "box");
+    else if (ranged.length) reason = "linked to a time-range control (not drawn yet)";
+    const bucket = (c) => (c.distance == null ? 0 : Math.floor(c.distance / 200));
+    pool.sort((a, b) => bucket(a) - bucket(b) || b.visible - a.visible || b.area - a.area);
+    const best = pool[0];
+    if (pool.length > 1 && !ranged.length) reason = near && bucket(pool[0]) < bucket(pool[1]) ? "nearest the price" : best.visible > pool[1].visible ? "most visible" : "the largest";
+    const describe = (c) => ({
+      kind: c.kind, box: [Math.round(c.r.left), Math.round(c.r.top + scrollY), Math.round(c.r.width), Math.round(c.r.height)],
+      range: c.range ? `${c.range.labels.join("/")}${c.range.selected ? ` (${c.range.selected} selected)` : ""}` : null,
+      history: c.history, mini: c.mini, distance: c.distance == null ? null : Math.round(c.distance), visible: Math.round(c.visible),
+    });
+    best.choice = { reason, chosen: describe(best), candidates: all.map(describe) };
+    best.areaPx = best.area;
+    return best;
   }
 
   // The turning points (local peaks and dips) of a line given as values, ignoring wiggles smaller
@@ -1130,18 +1234,20 @@
     return { points, colour: `rgb(${best.rgb.map((v) => Math.round(v)).join(", ")})` };
   }
 
-  // The fallback: a gentle arc across the top third of the chart's box.
-  function chartArc(r, count = 7) {
+  // The fallback: FALLBACK_HOPS small hops, left to right, along a gentle wave across the top third
+  // of the chart's box (never one big bounce).
+  const FALLBACK_HOPS = 7;
+  function chartPath(r, count = FALLBACK_HOPS) {
     const points = [];
-    for (let i = 0; i < count - 1; i++) {
-      const t = (i + 0.5) / (count - 1);
-      points.push({ x: r.left + scrollX + r.width * (0.08 + 0.84 * t), y: r.top + scrollY + r.height / 3 - Math.sin(Math.PI * t) * r.height * 0.12 });
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      points.push({ x: r.left + scrollX + r.width * (0.08 + 0.84 * t), y: r.top + scrollY + r.height * (0.2 + 0.035 * Math.sin(2 * Math.PI * t)) });
     }
     return points;
   }
 
-  // The frog's ride along the chart: { kind: "svg" | "canvas" (the line traced) | "arc" (the
-  // fallback), reason (why the fallback), line (the points followed), landings (document
+  // The frog's ride along the chart: { kind: "svg" | "canvas" (the line traced) | "path" (the
+  // fallback: small hops across the top third), reason (why the fallback), line (the points followed), landings (document
   // coordinates, left to right: the start, the turning points, the end; at most RIDE_MAX), flat
   // (px: a smaller rise or fall between landings counts as flat) }.
   function chartRide(chart) {
@@ -1176,12 +1282,21 @@
         reason = reason && reason !== "blank" ? reason : t.reason;
       }
     } else {
-      reason = "not a line chart";
+      reason = /loading|please wait/i.test(collapse(chart.el.textContent)) ? "chart not drawn yet" : chart.kind === "box" ? "no line drawn in the chart's box" : "not a line chart";
     }
-    if (!line) return { kind: "arc", reason, line: null, landings: chartArc(r), flat: Infinity };
+    if (!line) return { kind: "path", reason, line: null, landings: chartPath(r), flat: Infinity, maxHeight: 14 };
     const ys = line.map((p) => p.y);
     const range = Math.max(...ys) - Math.min(...ys);
     const idx = turningPoints(ys, Math.max(3, range * 0.04), RIDE_MAX);
+    // A line with few turning points (a long steady climb): more landings along it, in its widest
+    // gaps, so the ride follows the line rather than leaping it in a bound or two.
+    while (idx.length < RIDE_MIN && line.length > RIDE_MIN * 2) {
+      let gap = 0;
+      for (let k = 1; k < idx.length; k++) if (line[idx[k]].x - line[idx[k - 1]].x > line[idx[gap + 1]].x - line[idx[gap]].x) gap = k - 1;
+      const mid = Math.round((idx[gap] + idx[gap + 1]) / 2);
+      if (mid === idx[gap] || mid === idx[gap + 1]) break;
+      idx.splice(gap + 1, 0, mid);
+    }
     return { kind: chart.kind, reason: null, line, landings: idx.map((i) => ({ x: line[i].x, y: line[i].y })), turning: idx, flat: Math.max(2, range * 0.03) };
   }
 
@@ -1242,7 +1357,7 @@
     } else if (price) change = findChange(price.el);
     const currency = head.currency || (price && price.value.currency) || null;
     const history = options.history === false ? null : findHistory(scope);
-    const chart = options.chart === false ? null : findChart(scope);
+    const chart = options.chart === false ? null : findChart(scope, { near: price && price.el });
     const time = price ? findQuoteTime(price.el, scope) : null;
     // The page's parts that are the quote itself (its stats and history table): the frog doesn't
     // catch them again as figures in the text.

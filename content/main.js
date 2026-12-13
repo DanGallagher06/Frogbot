@@ -579,14 +579,19 @@ window.FrogbotRun = (quoteWaited = null) => {
         if (cancelled) return;
         const ride = Quote.chartRide(quote.chart);
         const round = (v) => Math.round(v * 10) / 10;
+        if (debug) {
+          console.log("Frogbot: chart chosen:", quote.chart.choice ? quote.chart.choice.reason : "", quote.chart.choice ? quote.chart.choice.chosen : quote.chart.kind,
+            "candidates:", quote.chart.choice ? quote.chart.choice.candidates : []);
+          console.log("Frogbot: chart ride:", ride.kind, ride.kind === "path" ? `(fallback: ${ride.reason})` : "(traced)", `${ride.landings.length} landings`);
+        }
         stats.ride = {
           kind: ride.kind, reason: ride.reason, landings: ride.landings.map((p) => [round(p.x), round(p.y)]), turning: ride.turning || null,
-          line: ride.line ? ride.line.length : 0, ms: 0, ripples: [], angles: [], frog: [], finish: null,
+          line: ride.line ? ride.line.length : 0, chart: quote.chart.choice || null, ms: 0, ripples: [], angles: [], frog: [], finish: null,
         };
         const started = performance.now();
         try {
           await Frogbot.ride(ride.landings, {
-            totalMs: (quickHop() ? RIDE_QUICK_MS : RIDE_MS) * rideSlowdown(), rippleMs: RIPPLE_MS * rideSlowdown(), flat: ride.flat,
+            totalMs: (quickHop() ? RIDE_QUICK_MS : RIDE_MS) * rideSlowdown(), rippleMs: RIPPLE_MS * rideSlowdown(), flat: ride.flat, maxHeight: ride.maxHeight,
             onLand: (i, at) => {
               stats.chartHops += 1;
               stats.ride.ripples.push(at.ripple);
