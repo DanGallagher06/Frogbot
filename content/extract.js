@@ -592,6 +592,7 @@
   // ("NVIDIA's outlook for the third quarter of fiscal 2026 is as follows:"). Not a
   // bold-paragraph heading (those count as headings). Only used for fact periods.
   function listIntroOf(block) {
+    if (block.type === "paragraph" && BULLET_LINE.test(block.text)) return bulletIntroOf(block);
     if (block.type !== "list") return null;
     const list = block.element.closest("ul, ol");
     const prev = list && list.previousElementSibling;
@@ -599,6 +600,21 @@
     if (boldHeadingBefore({ type: "paragraph", element: list })) return null;
     const text = cellText(prev);
     return text && text.length <= 400 ? text : null;
+  }
+
+  // Lists drawn without list tags: a run of <div>s or <p>s each starting with a bullet glyph
+  // ("•Revenue is expected to be…", as SEC filings lay out Nvidia's outlook). The intro is the
+  // first line before the run that isn't a bullet, and it must end with a colon ("…is as
+  // follows:") so an ordinary paragraph is never taken for one.
+  const BULLET_LINE = /^\s*[•▪◦‣●■]/;
+  function bulletIntroOf(block) {
+    let row = block.element;
+    while (!row.previousElementSibling && row.parentElement && collapse(row.parentElement.textContent) === collapse(row.textContent)) row = row.parentElement;
+    let prev = row.previousElementSibling;
+    while (prev && BULLET_LINE.test(collapse(prev.textContent))) prev = prev.previousElementSibling;
+    if (!prev || !/^(?:P|DIV)$/.test(prev.tagName)) return null;
+    const text = cellText(prev);
+    return text && text.length <= 400 && /:$/.test(text) ? text : null;
   }
 
   // Headings aren't units, but a heading with a number marks the sentences under it.

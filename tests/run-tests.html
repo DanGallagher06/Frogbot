@@ -67,6 +67,10 @@
   <p class="muted"><code>tests/quote-cases.js</code>: reading quote figures, the price history calculations on hand-checked data (gaps, newest-first tables, adjusted close, currency and separators), the context lines, the wording check, and the number checker with calculated figures.</p>
   <div id="quote"></div>
 
+  <h2>Analyst analysis</h2>
+  <p class="muted"><code>tests/analysis-cases.js</code>: Analyst's comparison, margins, segments, GAAP vs non-GAAP, guidance and "Worth checking" sections on hand-checked figures, with mismatched periods, bases, currencies and scales skipped, and calculated figures never accepted from an AI summary.</p>
+  <div id="analysis"></div>
+
   <h2>Held-out set</h2>
   <p class="muted"><code>tests/holdout-cases.js</code>: written from pages not used in development, never tuned against. This is the honest accuracy number.</p>
   <div id="holdout"></div>
@@ -85,6 +89,8 @@
 <script src="summary-cases.js"></script>
 <script src="../content/quote.js"></script>
 <script src="quote-cases.js"></script>
+<script src="../content/analysis.js"></script>
+<script src="analysis-cases.js"></script>
 <script src="harness.js"></script>
 <script>
   const sets = {
@@ -95,6 +101,7 @@
   const factsResults = FrogbotTestHarness.runFactsTests(FrogbotFacts, FrogbotScore, FrogbotFactsCases);
   const summaryResults = FrogbotTestHarness.runSummaryTests(FrogbotSummary, FrogbotFacts, FrogbotScore, FrogbotSummaryCases);
   const quoteResults = FrogbotTestHarness.runQuoteTests(FrogbotQuote, FrogbotSummary, FrogbotQuoteCases);
+  const analysisResults = FrogbotTestHarness.runAnalysisTests(FrogbotAnalysis, FrogbotFacts, FrogbotScore, FrogbotSummary, FrogbotAnalysisCases);
 
   function renderSummary(onlyFailures, res = summaryResults) {
     const s = res.summary;
@@ -207,6 +214,7 @@
     document.getElementById("facts").innerHTML = renderFacts(onlyFailures);
     document.getElementById("summary").innerHTML = renderSummary(onlyFailures);
     document.getElementById("quote").innerHTML = renderSummary(onlyFailures, quoteResults);
+    document.getElementById("analysis").innerHTML = renderSummary(onlyFailures, analysisResults);
   }
   render();
   document.getElementById("only-failures").addEventListener("change", render);
@@ -231,6 +239,11 @@
       summary: summaryResults.summary,
       byKind: summaryResults.byKind,
       failures: summaryResults.results.filter((r) => !r.pass).map((r) => ({ text: r.text, problems: r.problems, got: r.got })),
+    },
+    analysis: {
+      summary: analysisResults.summary,
+      byKind: analysisResults.byKind,
+      failures: analysisResults.results.filter((r) => !r.pass).map((r) => ({ text: r.text, problems: r.problems, got: r.got })),
     },
     quote: {
       summary: quoteResults.summary,

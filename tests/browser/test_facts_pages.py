@@ -148,7 +148,7 @@ def quote_board():
         r = d.execute_script(QUOTES)
     finally:
         d.quit()
-    report("news page: the quote board's rows are quotes, labelled by ticker", sorted(r["quotes"]) == sorted(["RDLN −7%", "MRSH +2.29%", "PNDW +0.55%"]), json.dumps(r))
+    report("news page: the quote board's rows are quotes, labelled by ticker", sorted(r["quotes"]) == sorted(["RDLN −7.00%", "MRSH +2.29%", "PNDW +0.55%"]), json.dumps(r))
     keys = [s.split(":")[0] for s in r["sections"]]
     report("news page: a 'Quotes' section after Markets and valuation, none of them on the card or in Reported results",
            "quotes:3" in r["sections"] and keys.index("quotes") == keys.index("market") + 1 and not any(t in r["card"] for t in ("RDLN", "MRSH", "PNDW")), json.dumps(r))
@@ -233,6 +233,50 @@ def news_page_checks():
     report("guidance keeps a slot in the main table when nine metrics outrank it", len(slot) == 7 and slot[-1] == "Guidance: Revenue", str(slot))
 
 
+# Step 28: an outlook laid out as an SEC filing lays out Nvidia's: <div> lines starting with a
+# bullet glyph, under a <div> intro ending in a colon (no <ul>/<li>). A fictional company.
+BULLETS_HTML = """
+<main><article>
+<h1>Lilypad Holdings Reports Results for Third Quarter Fiscal 2027</h1>
+<div><font>Revenue for the third quarter of fiscal 2027 was $482.6 million, up 14.2% from a year ago, as demand for garden water pumps stayed strong across every region the company serves.</font></div>
+<div><font style="font-weight:700">Outlook</font></div>
+<div><font>Lilypad's outlook for the fourth quarter of fiscal 2027, which includes an additional week, is as follows:</font></div>
+<div style="padding-left:36pt"><font>\u2022</font><font>Revenue is expected to be $505.0 million, plus or minus 2%.</font></div>
+<div style="padding-left:36pt"><font>\u2022</font><font>GAAP gross margin is expected to be between 43.0% and 44.0%.</font></div>
+<div style="padding-left:36pt"><font>\u2022</font><font>Operating expenses are expected to be approximately $120.0 million.</font></div>
+<div><font>Lilypad will hold a conference call today to discuss the results for the third quarter of fiscal 2027 and the outlook.</font></div>
+<div style="padding-left:36pt"><font>\u2022</font><font>A replay will be available for 30 days.</font></div>
+</article></main>
+"""
+BULLETS_RUN = r"""
+document.body.innerHTML = arguments[0];
+const blocks = FrogbotExtract.getBlocks(FrogbotExtract.findMainContainer());
+const units = FrogbotExtract.buildUnits(blocks, FrogbotScore);
+const facts = FrogbotFacts.buildFacts(units.map(u => ({ units: [u] })), blocks, { page: FrogbotExtract.pageInfo() });
+return { intros: units.filter(u => u.listIntro).map(u => [u.text, u.listIntro]),
+  guidance: facts.filter(f => f.role === 'guidance').map(f => ({ label: f.label, display: f.display, period: f.period ? f.period.text : null, source: f.periodSource })) };
+"""
+
+
+def bullet_outlook():
+    """Step 28: guidance bullets drawn without list tags take the intro line's period."""
+    if not available("test-page"):
+        return
+    d = make_driver()
+    try:
+        open_page(d, "test-page")
+        d.execute_script(LIB)
+        r = d.execute_script(BULLETS_RUN, BULLETS_HTML)
+    finally:
+        d.quit()
+    want = {("Guidance: Revenue", "$505.0M ±2%"), ("Guidance: GAAP gross margin", "43.0%–44.0%"), ("Guidance: Operating expenses", "$120.0M")}
+    got = {(g["label"], g["display"]) for g in r["guidance"]}
+    report("bullet lines under an intro ending in ':' (no <ul>): every guidance figure takes the intro's period (fourth quarter of fiscal 2027)",
+           want <= got and all(g["period"] == "fourth quarter of fiscal 2027" and g["source"] == "listIntro" for g in r["guidance"]), json.dumps(r["guidance"]))
+    stray = [t for t, intro in r["intros"] if "replay" in t]
+    report("a bullet line after an ordinary paragraph (no colon) takes no intro", not stray, json.dumps(r["intros"]))
+
+
 def main():
     quiet = "--quiet" in sys.argv
     for name in NAMES:
@@ -271,6 +315,7 @@ def main():
             names = {(f["company"], f["ticker"]) for f in facts}
             report(f"{label(name)}: every fact inherits the page's company", names == {(page["company"], page["ticker"])}, str(names))
     tables_page_checks()
+    bullet_outlook()
     percent_columns()
     column_labels()
     quote_board()

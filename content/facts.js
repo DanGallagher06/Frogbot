@@ -14,6 +14,7 @@
   // position the longer match wins anyway ("gross margin" over "margin").
   const TERMS = [
     ["Effective tax rate", /\beffective tax rates?\b/gi],
+    ["Tax rate", /\btax rates?\b/gi],
     ["Free cash flow", /\bfree cash flows?\b/gi],
     ["Operating cash flow", /\b(?:operating cash flows?|cash (?:flow )?from operations|net cash (?:provided by|from|generated (?:by|from)) operating activities)\b/gi],
     ["Gross margin", /\bgross margins?\b/gi],
@@ -229,6 +230,13 @@
     Buyback: "dividend/buyback",
   };
   const PER_SHARE_LABELS = new Set(["EPS", "Dividend"]);
+  // Metrics that are percentages themselves: a percentage of one is the level, not its growth.
+  const RATE_METRICS = new Set(["Gross margin", "Operating margin", "Net margin", "Margin", "Effective tax rate", "Tax rate"]);
+  // Words between a metric and a guided percentage that make it the metric's growth.
+  const GROWTH_BETWEEN = /\b(?:growth|grow|grows|growing|increase|increases|decline|declines|up|down)\b/i;
+  // A lower-case line of business just before the metric ("cloud and software revenue").
+  const BUSINESS_LINE = String.raw`(?:cloud|software|services?|subscriptions?|products?|hardware|advertising|licen[cs]es?)`;
+  const GROWTH_LEAD = new RegExp(String.raw`\b(${BUSINESS_LINE}(?:\s+and\s+${BUSINESS_LINE})?)\s+$`, "i");
 
   // Words that change a figure's meaning. Segment names are found separately.
   const FIXED_QUALIFIER = /^(?:GAAP|non-GAAP|adjusted|diluted|basic|organic|constant-currency|comparable|underlying|currency-neutral)$/i;
@@ -346,7 +354,7 @@
     const fixed = [];
     const segment = [];
     for (let i = words.length - 1; i >= 0 && words.length - i <= 4; i--) {
-      const w = words[i].replace(/[,()]/g, "");
+      const w = words[i].replace(/[,()·•▪◦‣●■]/g, ""); // "•GAAP" (a bullet drawn as text) is GAAP
       if (FIXED_QUALIFIER.test(w)) fixed.unshift(w);
       else if (/^[A-Z][\w&.-]*$/.test(w) && !NOT_SEGMENT.test(w) && !/'s$|’s$/.test(w) && !fixed.length) segment.unshift(w);
       else break;
@@ -437,7 +445,7 @@
     const sign = v < 0 ? "−" : "";
     const a = Math.abs(v);
     const sym = symbol(currency);
-    if (perShare) return `${sign}${sym}${a.toFixed(2)}`;
+    if (perShare) return `${sign}${sym}${a.toFixed(Math.max(2, decimals || 0))}`;
     const one = (x) => (decimals == null ? x.toFixed(1).replace(/\.0$/, "") : x.toFixed(decimals));
     if (a >= 1e12) return `${sign}${sym}${one(a / 1e12)}T`;
     if (a >= 1e9) return `${sign}${sym}${one(a / 1e9)}B`;
@@ -450,20 +458,26 @@
     const sign = f.signed && v > 0 ? "+" : v < 0 ? "−" : "";
     const a = Math.abs(v);
     // Counts a business reports read with separators and their unit: "486,000", "13.7 GWh".
-    if (f.type === "count" && f.measure) return `${sign}${a.toLocaleString("en-US", { maximumFractionDigits: 2 })} ${f.measure}`;
-    if (f.type === "count") return `${sign}${a.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-    if (f.type === "percent") return `${sign}${a}%`;
-    if (f.type === "basisPoints") return `${sign}${a} bps`;
-    if (f.type === "percentagePoints") return `${sign}${a} pts`;
-    if (f.type === "multiple") return `${a}x`;
-    return `${sign}${a}`;
+    // With the page's decimal places when known ("71.0%" stays "71.0%", never "71%").
+    const n = decimals == null ? String(a) : a.toFixed(decimals);
+    const counted = decimals == null ? a.toLocaleString("en-US", { maximumFractionDigits: 2 }) : a.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    if (f.type === "count" && f.measure) return `${sign}${counted} ${f.measure}`;
+    if (f.type === "count") return `${sign}${counted}`;
+    if (f.type === "percent") return `${sign}${n}%`;
+    if (f.type === "basisPoints") return `${sign}${n} bps`;
+    if (f.type === "percentagePoints") return `${sign}${n} pts`;
+    if (f.type === "multiple") return `${n}x`;
+    return `${sign}${n}`;
   }
 
   function display(f) {
     if (f.low != null && f.high != null) {
-      // "$1.86 billion to $1.88 billion" mustn't become "$1.9B–$1.9B": add a decimal if needed.
-      let lo = formatValue(f.low, f);
-      let hi = formatValue(f.high, { ...f, signed: false });
+      // Both ends at the page's precision ("$1.70 billion to $1.75 billion" -> "$1.70B–$1.75B",
+      // "71.0% and 72.0%" -> "71.0%–72.0%"); "$1.86 billion to $1.88 billion" mustn't become
+      // "$1.9B–$1.9B" either way: add a decimal if needed.
+      const places = pagePlaces(f, true);
+      let lo = formatValue(f.low, f, places);
+      let hi = formatValue(f.high, { ...f, signed: false }, places);
       if (lo === hi) {
         lo = formatValue(f.low, f, 2);
         hi = formatValue(f.high, { ...f, signed: false }, 2);
@@ -473,17 +487,27 @@
     return formatValue(f.value, f, pagePlaces(f));
   }
 
-  // Decimal places as the page wrote them ("$54.0 billion" -> "$54.0B"), when the display
-  // unit is the unit the page used.
-  function pagePlaces(f) {
-    if (f.type !== "money" || !f.scale) return null;
-    const m = f.raw.match(/\d[\d,]*(?:\.(\d+))?/);
-    const places = m && m[1] ? m[1].length : 0;
-    if (!places || places > 2) return null;
-    const a = Math.abs(f.value);
-    const unit = a >= 1e12 ? 1e12 : a >= 1e9 ? 1e9 : a >= 1e6 ? 1e6 : null;
-    return unit === SCALE_FACTOR[f.scale] ? places : null;
+  // Decimal places as the page wrote them, so no digit the page states is rounded away:
+  // "$54.0 billion" -> "$54.0B", "$1.75 billion" -> "$1.75B", "71.0%" -> "71.0%". Money only
+  // when the display unit is the unit the page used (a table's "$46,743" in millions still
+  // reads "$46.7B"). A range takes the most places either end shows.
+  function pagePlaces(f, range = false) {
+    if (!f.raw || !PLACES_TYPES.has(f.type)) return null;
+    const raw = String(f.raw).split(/\s*(?:±|\+\/-|plus or minus)/i)[0];
+    const found = [...raw.matchAll(/\d[\d,]*(?:\.(\d+))?/g)].slice(0, range ? 2 : 1);
+    const places = Math.max(0, ...found.map((m) => (m[1] ? m[1].length : 0)));
+    if (!places || places > 4) return null;
+    if (f.type === "money" && f.perShare) return places;
+    if (f.type === "money") {
+      if (!f.scale) return null;
+      const a = Math.max(Math.abs(range ? f.high : f.value), Math.abs(range ? f.low : 0));
+      const unit = a >= 1e12 ? 1e12 : a >= 1e9 ? 1e9 : a >= 1e6 ? 1e6 : null;
+      return unit === SCALE_FACTOR[f.scale] ? places : null;
+    }
+    if (f.type === "count" && f.scale) return null;
+    return places;
   }
+  const PLACES_TYPES = new Set(["money", "perShare", "percent", "basisPoints", "percentagePoints", "multiple", "count"]);
 
   // Same figure for merging: money compares significant digits within 0.5% (a table's
   // "$46,743" in millions is "$46.7 billion"); everything else must match exactly.
@@ -808,6 +832,16 @@
         base = "Leverage (net debt/EBITDA)";
         qualifiers = [];
       }
+      // A percentage in guidance on an amount metric is its growth, never the metric itself:
+      // "cloud revenue … up 23% to 25%" is cloud revenue growth, "operating expense growth is
+      // expected to be in the high-30% range" operating expense growth. Rates (margins, tax
+      // rates) are percentages already.
+      if (guided && n.type === "percent" && base && term && !term.market && !term.operational && !term.driver && !term.economy && !term.subject && !assumption && !RATE_METRICS.has(base)
+        && (isChange(n, before, after) || GROWTH_BETWEEN.test(text.slice(term.end, n.start)))) {
+        const lead = text.slice(Math.max(0, term.start - 40), term.start).match(GROWTH_LEAD);
+        const noun = base === "Operating expenses" ? "Operating expense" : base;
+        base = lead ? `${lead[1].charAt(0).toUpperCase()}${lead[1].slice(1).toLowerCase()} ${noun.charAt(0).toLowerCase()}${noun.slice(1)} growth` : `${noun} growth`;
+      }
       f._base = base;
       f._loss = Boolean(term && /\b(?:loss|losses|deficit)\b/i.test(text.slice(term.start, term.end)));
       if (term && (term.operational || term.market || term.driver || term.economy || term.subject) && !assumption) {
@@ -906,7 +940,9 @@
       const inClause = open.filter((f) => f._clause === t.ci);
       const targets = inClause.length ? inClause : open.slice(-1);
       const value = Math.abs(t.n.value);
-      const tolerance = { value, type: t.n.type, display: t.n.type === "percent" ? `±${value}%` : `±${value} bps` };
+      const dp = (String(t.n.raw).match(/\d\.(\d+)/) || [, ""])[1].length; // "±2.0%" keeps its ".0"
+      const shown = dp ? value.toFixed(dp) : String(value);
+      const tolerance = { value, type: t.n.type, display: t.n.type === "percent" ? `±${shown}%` : `±${shown} bps` };
       for (const f of targets) f.tolerance = tolerance;
     }
 

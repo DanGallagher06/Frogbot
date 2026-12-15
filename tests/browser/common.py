@@ -31,7 +31,7 @@ from selenium.webdriver.edge.options import Options
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LOCAL = ROOT / "test-pages" / "local"
 SCREENS = LOCAL / "screens"  # gitignored, for screenshots worth reviewing by eye
-SCRIPTS = ("frog", "highlight", "extract", "score", "facts", "summary", "ai-summary", "quote", "xlsx", "expanded", "trader", "card", "main")  # popup.js's order
+SCRIPTS = ("frog", "highlight", "extract", "score", "facts", "summary", "ai-summary", "quote", "xlsx", "analysis", "expanded", "trader", "card", "main")  # popup.js's order
 CSS = (ROOT / "content" / "frogbot.css").read_text(encoding="utf-8")
 # The mode definitions first, as shared/release.js injects them (step 25).
 MODES_JS = (ROOT / "shared" / "modes.js").read_text(encoding="utf-8")

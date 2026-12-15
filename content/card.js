@@ -112,6 +112,7 @@
     .mode-item[aria-checked="true"] .mode-name::after { content: " ✓"; color: var(--accent-dark); }
     /* A better mode for this page (only modes that exist are ever suggested). */
     .suggest { margin: 8px 12px 2px; padding: 7px 10px; border-radius: 8px; background: var(--row-hover); color: var(--fg); font-size: 12px; line-height: 1.4; }
+    .foot .offer-analysis { margin: 6px 0 0; padding: 5px 8px; font-size: 11.5px; }
     .suggest button { margin: 0; padding: 0; border: 0; background: transparent; color: var(--accent-dark); font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
     .head {
       display: flex;
@@ -739,6 +740,60 @@
     return line;
   }
 
+  // "Want margins, segments and comparisons? Switch to Analyst" at the bottom of Reader's card,
+  // when Analyst would add at least one section on this page (options.offerAnalysis, set by the
+  // run only when mode suggestions are on). One click reruns in Analyst.
+  function analysisOffer(options) {
+    const o = options.offerAnalysis;
+    if (!o || !o.mode || !options.onMode) return null;
+    const line = el("p", "suggest offer-analysis");
+    line.append("Want margins, segments and comparisons? ");
+    const button = el("button", "switch-mode", `Switch to ${o.mode.name}`);
+    button.type = "button";
+    button.dataset.mode = o.mode.id;
+    button.addEventListener("click", () => options.onMode(o.mode.id));
+    line.appendChild(button);
+    return line;
+  }
+
+  // Analyst's calculated figures (content/analysis.js) as rows the exports can write: qualifier
+  // "calculated", the formula as the source text. None outside Analyst.
+  function calculatedFacts() {
+    const a = current && current.options && current.options.analysis;
+    if (!a || !a.calculated) return [];
+    return a.calculated.map((c) => ({
+      metric: c.metric,
+      label: c.metric,
+      qualifiers: c.qualifiers,
+      display: c.display,
+      value: c.value,
+      low: null,
+      high: null,
+      unit: c.unit,
+      type: c.unit === "money" ? "money" : c.unit === "per_share" ? "perShare" : c.unit === "percentage_points" ? "percentagePoints" : "percent",
+      currency: c.currency,
+      role: c.role,
+      period: c.period ? { text: c.period } : null,
+      periodEnd: null,
+      periodInferred: false,
+      labelConfidence: null,
+      periodConfidence: null,
+      direction: null,
+      change: null,
+      prior: null,
+      vsEstimate: null,
+      sentence: c.formula,
+      company: null,
+      ticker: null,
+      calculated: true,
+    }));
+  }
+  // The analysis sections as tables (title, head, rows, notes), or none.
+  function analysisTables() {
+    const a = current && current.options && current.options.analysis;
+    return a && window.FrogbotAnalysis ? window.FrogbotAnalysis.tables(a) : [];
+  }
+
   // The mode's name for the exports ("Mode: Reader"), or null when the card has no mode.
   const modeName = () => (current && current.options.mode ? current.options.mode.name : null);
 
@@ -898,6 +953,8 @@
     foot.appendChild(actions);
     if (options.coverage) foot.appendChild(el("div", "coverage", window.FrogbotFacts.coverageLine(options.coverage)));
     foot.appendChild(el("div", "note", "Figures taken directly from this page · Not financial advice"));
+    const offer = analysisOffer(options);
+    if (offer) foot.appendChild(offer);
     root.appendChild(foot);
     root.addEventListener("keydown", (event) => {
       if ((event.key === "e" || event.key === "E") && !event.ctrlKey && !event.metaKey && !event.altKey && !/^(?:INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) {
@@ -1031,7 +1088,7 @@
   // £, € and – correctly.
   function csvText(rows, also, page) {
     const capturedAt = new Date().toISOString();
-    const records = [...rows.map((r) => r.fact), ...also].map((f) => csvRecord(f, page, capturedAt));
+    const records = [...rows.map((r) => r.fact), ...also, ...calculatedFacts()].map((f) => csvRecord(f, page, capturedAt));
     const lines = [CSV_COLUMNS.join(","), ...records.map((r) => CSV_COLUMNS.map((c) => csvField(r[c])).join(","))];
     return "\uFEFF" + lines.join("\r\n") + "\r\n";
   }
@@ -1076,7 +1133,7 @@
     if (unit === "money") {
       const scale = MONEY_SCALE.find(([at]) => Math.abs(v) >= at);
       pos = scale ? `${sym}#,##${d}${scale[1]}"${scale[2]}"` : `${sym}#,##${d}`;
-    } else if (unit === "per_share") pos = `${sym}#,##0.00`;
+    } else if (unit === "per_share") pos = `${sym}#,##${digits(Math.max(2, decimalsIn(shown)))}`;
     else if (unit === "percent") {
       v /= 100; // Excel keeps percentages as fractions
       pos = `${d}%`;
@@ -1157,6 +1214,12 @@
     };
   }
 
+  // An analysis row as one line: "Revenue: Q3 2026 $482.6M · Q3 2025 $422.6M · Change +14.2%".
+  function analysisLine(a, r) {
+    if (!a.head) return r[0];
+    return `${r[0]}: ${r.slice(1).map((c, i) => (c ? `${a.head[i + 1]} ${c}` : "")).filter(Boolean).join(" · ")}`;
+  }
+
   // Plain text with a little markdown ("- " bullets), which pastes cleanly anywhere.
   function notesText() {
     const t = takeaway();
@@ -1164,6 +1227,7 @@
     if (t.summary.length) out.push("Summary", ...t.summary.map((s) => `- ${s}`), "");
     if (t.key.length) out.push("Key figures", ...t.key.map((f) => `- ${t.line(f)}`), "");
     if (t.guidance.length) out.push("Guidance", ...t.guidance.map((f) => `- ${t.line(f)}`), "");
+    for (const a of analysisTables()) out.push(a.title, ...a.rows.map((r) => `- ${analysisLine(a, r)}`), ...a.notes.map((n) => `- ${n}`), "");
     if (modeName()) out.push(`Mode: ${modeName()}`);
     out.push("Figures taken directly from this page via Frogbot");
     return out.join("\n") + "\n";
@@ -1178,6 +1242,7 @@
     if (t.summary.length) parts.push(`<p><b>Summary</b></p>${list(t.summary)}`);
     if (t.key.length) parts.push(`<p><b>Key figures</b></p>${list(t.key.map(t.line))}`);
     if (t.guidance.length) parts.push(`<p><b>Guidance</b></p>${list(t.guidance.map(t.line))}`);
+    for (const a of analysisTables()) parts.push(`<p><b>${esc(a.title)}</b></p>${list([...a.rows.map((r) => analysisLine(a, r)), ...a.notes])}`);
     if (modeName()) parts.push(`<p>Mode: ${esc(modeName())}</p>`);
     parts.push("<p><i>Figures taken directly from this page via Frogbot</i></p>");
     return `<div>${parts.join("")}</div>`;
@@ -1263,6 +1328,27 @@
         const tile = grid.appendChild(h("div", "tile"));
         const detail = [f.direction ? `${ARROW[f.direction]} ${f.change ? f.change.display.replace(/^[+\-−]/, "") : DIRECTION_WORD[f.direction]}` : "", f.period ? short(f.period.text) : "", f.prior ? `vs ${f.prior.display}` : ""].filter(Boolean).join(" · ");
         tile.append(h("div", "m", metricText(f)), h("div", "f", f.display), h("div", "d", detail));
+      }
+    }
+    for (const a of analysisTables()) {
+      const sec = body.appendChild(h("section", "section analysis"));
+      sec.appendChild(h("h2", null, a.title));
+      if (a.head) {
+        const table = sec.appendChild(h("table"));
+        const head = table.appendChild(h("thead")).appendChild(h("tr"));
+        a.head.forEach((text, i) => head.appendChild(h("th", i ? "n" : "", text)));
+        const tbody = table.appendChild(h("tbody"));
+        for (const r of a.rows) {
+          const tr = tbody.appendChild(h("tr"));
+          r.forEach((c, i) => tr.appendChild(h("td", i ? "n" : "", c || "")));
+        }
+      } else {
+        const ul = sec.appendChild(h("ul"));
+        for (const r of a.rows) ul.appendChild(h("li", null, r[0]));
+      }
+      if (a.notes.length) {
+        const ul = sec.appendChild(h("ul"));
+        for (const n of a.notes) ul.appendChild(h("li", null, n));
       }
     }
     for (const g of window.FrogbotFacts.viewGroups(t.facts)) {
@@ -1352,6 +1438,16 @@
       const text = cell == null ? "" : typeof cell === "object" ? cell.text || cell.string || "" : String(cell);
       widths[i] = Math.max(widths[i], Math.min(i === 0 ? 45 : 30, text.length + 2));
     };
+    for (const a of analysisTables()) {
+      rows.push([{ string: a.title, bold: true }]);
+      if (a.head) rows.push(a.head.map((c) => ({ string: c, bold: true })));
+      for (const r of a.rows) {
+        r.forEach((c, i) => i < widths.length && fit(i, c));
+        rows.push(r.map((c) => c || null));
+      }
+      for (const n of a.notes) rows.push([n]);
+      rows.push([]);
+    }
     for (const g of window.FrogbotFacts.viewGroups(facts)) {
       rows.push([{ string: `${g.title} (${g.facts.length})`, bold: true }]);
       rows.push(OVERVIEW_COLUMNS.map((c) => ({ string: c, bold: true })));
@@ -1380,7 +1476,7 @@
   // then "All data" (the full export, the CSV's columns).
   function xlsxBytes(rows, also, page, facts, summary) {
     const capturedAt = new Date().toISOString();
-    const data = [...rows.map((r) => r.fact), ...also].map((f) => xlsxRow(f, page, capturedAt));
+    const data = [...rows.map((r) => r.fact), ...also, ...calculatedFacts()].map((f) => xlsxRow(f, page, capturedAt));
     // Widths fitted to the longest text in each column (and the header, plus room for its
     // filter button), up to a maximum; source_text wraps at a fixed width.
     const columns = XLSX_COLUMNS.map((header, i) => {
@@ -1541,6 +1637,10 @@
       sectionOf: (f) => window.FrogbotFacts.viewSection(f),
       jump,
       explain: (f) => options.onExplain && options.onExplain(f),
+      explainFacts: (ids) => {
+        if (panel && panel.isFullWindow()) window.FrogbotCard.collapse({ focus: false });
+        if (options.onExplainFacts) options.onExplainFacts(ids);
+      },
       expand: (opts) => window.FrogbotCard.expand(opts),
       collapse: () => window.FrogbotCard.collapse(),
       close: () => options.onClose && options.onClose(),

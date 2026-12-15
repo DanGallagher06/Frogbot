@@ -1,7 +1,7 @@
 """Step 22 part 2: frog speed, the coverage line and other numbers, Copy as notes, Save as PDF.
 
 Covers: "Quick hop" against the full show (the same hops and flicks, the results straight away,
-and the remembered expanded view opening at once), reduced motion staying instant either way;
+and Analyst's expanded view opening at once), reduced motion staying instant either way;
 the coverage line on the card, in the expanded view and in the Excel Overview; "Show all
 numbers" and its "Other numbers on this page" section (grouped by type, nothing a fact already
 has, every row jumping to its number, the page restored exactly afterwards); the notes text and
@@ -43,13 +43,13 @@ def shot(d, name):
     d.save_screenshot(str(SHOTS / f"{name}.png"))
 
 
-def timed_run(d, speed, stub=False):
+def timed_run(d, speed, stub=False, mode=None):
     """Releases the frog at a speed; seconds until the results show, and until the run ends."""
     open_page(d, "test-page")
     if stub:
         d.execute_script(STORAGE_STUB)
     add_css(d)
-    d.execute_script(f"window.__frogbotSpeed = '{speed}'")
+    d.execute_script(f"window.__frogbotSpeed = '{speed}'" + (f"; window.__frogbotMode = '{mode}'" if mode else ""))
     t0 = time.time()
     release(d)
     shown = None
@@ -75,14 +75,10 @@ def speed():
         (full, full_marks), (quick, quick_marks) = flicks["full"], flicks["quick"]
         report(f"Quick hop: results in {quick:.1f}s against {full:.1f}s for the full show (at least 4x faster)", quick and full and full / quick >= 4, f"{full:.2f}s vs {quick:.2f}s")
         report("Quick hop: every figure is still caught (same highlights as the full show)", quick_marks == full_marks, f"{quick_marks} vs {full_marks}")
-        # The remembered expanded view opens straight away with a quick hop.
-        timed_run(d, "quick", stub=True)
-        d.execute_script(f"{CARD}.querySelector('.see-all').click()")
-        time.sleep(0.3)
-        d.execute_script(f"{CARD}.querySelector('.panel .close').click()")  # closed from the expanded view: remembered
-        shown, _ = timed_run(d, "quick", stub=True)
+        # Analyst's expanded view opens straight away with a quick hop (Reader always ends on the card).
+        shown, _ = timed_run(d, "quick", stub=True, mode="analyst")
         state = d.execute_script(f"return [!!{CARD}.querySelector('.panel:not([hidden])'), {CARD}.querySelector('.panel').getAnimations().length]")
-        report("Quick hop: the remembered expanded view appears with the results, without a slide", state == [True, 0], str(state))
+        report("Quick hop: Analyst's expanded view appears with the results, without a slide", state == [True, 0], str(state))
         frog = d.execute_script(f"const f = document.querySelector('.frogbot-frog').getBoundingClientRect(); const p = {CARD}.querySelector('.panel').getBoundingClientRect(); return [f.left + f.width / 2, p.left, f.top]")
         report("Quick hop: the frog ends up perched on the panel", abs(frog[0] - (frog[1] - 20)) < 6 and frog[2] >= 0, str(frog))
     finally:

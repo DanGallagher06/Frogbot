@@ -396,7 +396,7 @@
       expect: [
         { label: "Net income", display: "$61.3M", showOnCard: true, prior: "$47.9M in Q3 2025" },
         { label: "Net income", display: "$47.9M", showOnCard: false, priorPeriod: true },
-        { label: "Net income", display: "+28%", role: "change", linked: true, showOnCard: false },
+        { label: "Net income", display: "+28.0%", role: "change", linked: true, showOnCard: false },
       ],
     },
 
@@ -993,8 +993,8 @@
       units: ["Operating margin was 33.4% versus 32.0% in the prior year."],
       context: Q3,
       expect: [
-        { display: "33.4%", priorOf: "32% in prior year", direction: "up", card: true },
-        { display: "32%", priorPeriod: true, period: "prior year", card: false },
+        { display: "33.4%", priorOf: "32.0% in prior year", direction: "up", card: true },
+        { display: "32.0%", priorPeriod: true, period: "prior year", card: false },
       ],
     },
     {
@@ -1442,6 +1442,63 @@
       ],
     },
 
+    // ---- Step 28: a guided percentage on an amount metric is its growth, never the metric ----
+    {
+      units: [{ text: "To generate cloud revenue towards the upper end of the outlook range of €25.8 – 26.2 billion at constant currencies (2025: €21.02 billion), up 23% to 25% at constant currencies.", listIntro: "For 2026, SAP is updating its cloud revenue and cloud and software revenue outlook and now expects:" }],
+      expect: [
+        { label: "Guidance: Revenue", display: "€25.8B–€26.2B", role: "guidance", metric: "Revenue" },
+        { display: "€21.02B", priorPeriod: true },
+        { label: "Guidance: Cloud revenue growth", display: "23%–25%", role: "guidance", metric: "Cloud revenue growth" },
+      ],
+    },
+    {
+      units: [{ text: "To generate cloud and software revenue towards the upper end of the outlook range of €36.3 – 36.8 billion at constant currencies (2025: €32.54 billion), up 12% to 13% at constant currencies.", listIntro: "For 2026, SAP is updating its cloud revenue and cloud and software revenue outlook and now expects:" }],
+      expect: [
+        { display: "€36.3B–€36.8B", metric: "Revenue" },
+        { display: "€32.54B" },
+        { label: "Guidance: Cloud and software revenue growth", display: "12%–13%", metric: "Cloud and software revenue growth" },
+      ],
+    },
+    {
+      units: ["Full year fiscal 2026 operating expense growth is expected to be in the high-30% range."],
+      expect: [{ label: "Guidance: Operating expense growth", role: "guidance", metric: "Operating expense growth" }],
+    },
+    {
+      units: ["Revenue is expected to grow 8% to 10% in fiscal 2027."],
+      expect: [{ label: "Guidance: Revenue growth", display: "8%–10%", metric: "Revenue growth" }],
+    },
+    {
+      // Rates stay themselves: a guided margin or tax rate is its level.
+      units: ["For the full year fiscal 2027, NVIDIA expects GAAP and non-GAAP tax rates to be between 16.0% and 18.0%."],
+      expect: [{ label: "Guidance: Non-GAAP tax rate", display: "16.0%–18.0%", metric: "Tax rate", period: "fiscal 2027" }],
+    },
+    {
+      units: ["Gross margin is expected to be 71.5%, up from 70.1% in the third quarter."],
+      expect: [{ label: "Guidance: Gross margin", display: "71.5%", metric: "Gross margin" }, { display: "70.1%" }],
+    },
+
+    {
+      // A bullet drawn as text, stuck to the first word ("•GAAP"), doesn't hide the qualifier.
+      units: [{ text: "•GAAP gross margin is expected to be between 43.0% and 44.0%.", listIntro: "Lilypad's outlook for the fourth quarter of fiscal 2027 is as follows:" }],
+      expect: [{ label: "Guidance: GAAP gross margin", display: "43.0%–44.0%", period: "fourth quarter of fiscal 2027", periodSource: "listIntro" }],
+    },
+
+    // ---- Step 28: displays keep every digit the page states ----
+    {
+      units: ["Revenue is expected to be between $1.70 billion and $1.75 billion for fiscal 2027."],
+      expect: [{ display: "$1.70B–$1.75B" }],
+    },
+    { units: ["Revenue was $1.75 billion in the third quarter of 2026."], expect: [{ display: "$1.75B" }] },
+    { units: ["Revenue was $482.6 million in the third quarter of 2026."], expect: [{ display: "$482.6M" }] },
+    { units: ["Revenue is expected to be $54.0 billion, plus or minus 2.0%."], expect: [{ display: "$54.0B ±2.0%", tolerance: "±2.0%" }] },
+    {
+      units: ["GAAP and non-GAAP gross margins are expected to be between 71.0% and 72.0% in the fourth quarter of fiscal 2027."],
+      expect: [{ display: "71.0%–72.0%" }],
+    },
+    { units: ["Operating margin was 33.0% in the third quarter of 2026."], expect: [{ display: "33.0%" }] },
+    { units: ["The board declared a quarterly dividend of $0.795 per share."], expect: [{ display: "$0.795" }] },
+    { units: ["Operating margin expanded 120 basis points to 18.25% in the third quarter of 2026."], expect: [{ display: "120 bps" }, { display: "18.25%" }] },
+
     // ---- Step 23: segment and product growth (Microsoft, Coca-Cola) ----
     {
       units: ["· Azure revenue increased 48%"],
@@ -1580,9 +1637,9 @@
     {
       units: [{ row: ["Sales", "£33,776m", "£33,051m", "2.0%", "1.6%"], headers: [null, "H1 26/27", "H1 25/26", "Change at actual rates", "Change at constant rates"] }],
       expect: [
-        { label: "Revenue", display: "£33.8B", period: "H1 26/27", direction: "up", priorOf: "£33.1B in H1 25/26", change: "2%", card: true },
+        { label: "Revenue", display: "£33.8B", period: "H1 26/27", direction: "up", priorOf: "£33.1B in H1 25/26", change: "2.0%", card: true },
         { display: "£33.1B", period: "H1 25/26", priorPeriod: true, card: false },
-        { display: "2%", role: "change", linked: true },
+        { display: "2.0%", role: "change", linked: true },
         { display: "1.6%", role: "change", linked: true },
       ],
     },
@@ -1641,7 +1698,7 @@
       context: { negativesShown: true },
       expect: [
         { display: "74.8%", period: "Q3 FY27", change: "−0.2 pts" },
-        { display: "75%", priorPeriod: true },
+        { display: "75.0%", priorPeriod: true },
         { display: "−0.2 pts", role: "change", direction: "down", unit: "percentage_points" },
         { display: "1.4 pts", role: "change", unit: "percentage_points" },
       ],

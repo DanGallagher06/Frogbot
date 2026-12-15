@@ -422,6 +422,11 @@ def quote_checks(d):
            left == 0 and after == before, f"{left} left; {difference(before, after)}")
 
 
+def without_iframes(html):
+    """The page's HTML without iframes (which a saved page's own scripts may add at any time)."""
+    return re.sub(r"<iframe\b[^>]*>.*?</iframe>", "", html, flags=re.S | re.I)
+
+
 def difference(before, after):
     """Where two copies of the page first differ (for failure messages)."""
     if before == after:
@@ -765,8 +770,10 @@ def corpus_checks(d):
             info(f"{short} card: {json.dumps({k: v for k, v in got.items()}, ensure_ascii=False)}; history {[(k, v) for k, _, v, _ in c['hist']]}; context {c['context']}; in the text {c['inTextRows']}")
         corpus_shot(d, f"trader-card-{short}-light")
         close_all(d)
-        after = d.execute_script("return document.body.innerHTML")
-        report(f"corpus {short}: Escape restores the page exactly", after == before, difference(before, after))
+        # The saved pages' own scripts can still add an iframe late (Google Finance does): those
+        # are the page's, not Frogbot's (its print frame lives in its own shadow root).
+        after = without_iframes(d.execute_script("return document.body.innerHTML"))
+        report(f"corpus {short}: Escape restores the page exactly", after == without_iframes(before), difference(without_iframes(before), after))
         media(d, "dark")
         run(d, path, timeout=120, no_scripts=no_scripts)
         corpus_shot(d, f"trader-card-{short}-dark")

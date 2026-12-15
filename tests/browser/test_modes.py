@@ -49,7 +49,7 @@ VIEW = f"""const r = document.querySelector('.frogbot-card-host') && {CARD};
   const panel = r.querySelector('.panel'), card = r.querySelector('.card');
   return {{ expanded: FrogbotCard.isExpanded(), panel: !!panel && !panel.hidden, card: !!card && getComputedStyle(card).display !== 'none',
     pick: [...r.querySelectorAll('.mode-pick')].filter(b => b.offsetParent).map(b => b.textContent),
-    suggest: (r.querySelector('.card .suggest') || {{}}).textContent || null,
+    suggest: (r.querySelector('.card .suggest:not(.offer-analysis)') || {{}}).textContent || null,
     numbersChip: (r.querySelector('.chip[data-chip=numbers]') || {{ getAttribute: () => null }}).getAttribute('aria-pressed'),
     exports: [...r.querySelectorAll('.panel .menu button')].map(b => b.textContent) }}"""
 

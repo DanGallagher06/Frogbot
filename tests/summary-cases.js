@@ -49,7 +49,7 @@
       expect: [
         "Revenue rose 14.2% to $482.6M in Q3 2026.",
         "Gross profit rose 19.1% to $209.9M in Q3 2026.",
-        "Operating income rose 26.7% to $84.0M and net income rose 28% to $61.3M in Q3 2026.",
+        "Operating income rose 26.7% to $84.0M and net income rose 28.0% to $61.3M in Q3 2026.",
         "For the fourth quarter of 2026, the company guided revenue of $505M–$525M and diluted EPS of $1.30–$1.38.",
       ],
     },

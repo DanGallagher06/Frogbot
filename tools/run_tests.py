@@ -1,7 +1,8 @@
 """Run tests/run-tests.html in headless Edge or Chrome and print the results for the
 development set (tests/detect-cases.js), the scoring cases (tests/score-cases.js), the
 fact cases (tests/facts-cases.js), the summary cases (tests/summary-cases.js), the Trade
-Analysis cases (tests/quote-cases.js) and the held-out set (tests/holdout-cases.js).
+Analysis cases (tests/quote-cases.js), the Analyst analysis cases (tests/analysis-cases.js) and the
+held-out set (tests/holdout-cases.js).
 
 Usage (from anywhere):  python tools/run_tests.py
 Set FROGBOT_BROWSER to a browser executable to override the automatic search.
@@ -66,6 +67,8 @@ def main() -> None:
     failed |= report_summary(results["summary"])
     print()
     failed |= report_summary(results["quote"], "Trade Analysis (tests/quote-cases.js)")
+    print()
+    failed |= report_summary(results["analysis"], "Analyst analysis (tests/analysis-cases.js)")
     print()
     held_out = results["holdout"]
     if held_out["summary"]["total"] == 0:

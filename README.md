@@ -24,7 +24,9 @@ A frog that hops through financial articles and catches the numbers that matter.
   figure grouped into sections, each with its source sentence, plus search, filters and sorting.
 - **Works the way you do**: pick a mode in the toolbar menu. **Reader** (the default) gives the
   headline figures and a quick summary; **Analyst** catches every figure on the page, ticks each
-  block it read in the margin and opens straight into the expanded view; **Trade Analysis** reads a
+  block it read in the margin and opens straight into the expanded view, with comparisons,
+  margins, segments, GAAP vs non-GAAP, guidance and "Worth checking" worked out from the page's
+  own figures (each calculated one showing its formula); **Trade Analysis** reads a
   stock or crypto quote page (price, change, ranges, key stats) and works out figures from its
   price history table, each one showing how it was calculated. Figures only, never forecasts or
   advice.
@@ -481,6 +483,7 @@ python tests/browser/run_all.py --skip-live
 | `test_expanded.py` | The expanded view: opening (icon, link, E), collapsing, Escape order, ×, remembered view and width, resizing, the narrow full-window layout, tiles and rows jumping to their figures, sources, two-line rows, short periods, sections, filters, search, sort, the export menu and the Excel Overview sheet (opened in Excel), light and dark, reduced motion, exact restore; screenshots in `test-pages/local/screens/expanded/` |
 | `test_summary.py` | The summary on each page, its links, Copy summary, the remembered open/closed state |
 | `test_ai_summary.py` | The AI summary with a stand-in model: every availability state, the download button, checking, fallback, aborting, clean-up |
+| `test_analyst.py` | Analyst's analysis (step 28): the sections in order between the tiles and the existing sections, none empty; page figures jumping to the page; calculated figures marked, explained and highlighting their sources; Worth checking's Show buttons; the sections in the notes, the PDF brief and the Excel Overview; the CSV (v1 columns, calculated rows); Reader always on the card, "Show all numbers" off, the "Switch to Analyst" line (shown only when Analyst adds a section, hidden with suggestions off, switching when clicked); the saved Microsoft and Coca-Cola releases; exact restore; screenshots in `test-pages/local/screens/step28/` |
 | `test_modes.py` | Modes: page types on every test page, the demo and the saved copies (reported per page); Analyst's targets, catches without hopping, margin marks (layout unchanged, only scored blocks above 150, removed on Escape and on a rerun), the expanded view at the end, its exports and Escape/×, its pace, Quick hop and reduced motion; the header mode menu (keyboard, Escape, a full clean-up and rerun both ways); suggestions with a stand-in mode; in the installed extension, the popup's switcher (click, arrow keys, focus), the remembered mode, the shortcut using it, per-site memory on and off, clearing and the 200-site cap, and the options page; screenshots in `test-pages/local/screens/step25/` |
 | `test_chart_ride.py` | The chart ride (step 27) on `quote.html`'s SVG chart and its canvas variant: the price line chosen over grid lines, volume bars, the shaded area and the dashed previous-close line; landings on the line (within 3px) at its start, turning points and end (at most 12); the frog sitting on the line, facing right and tilted with the slope (up to 15 degrees); ripples (colour by rise, fall or flat; faded in about 400ms and removed); the shadow; the frog never taking clicks; the finish on the price; about 2 seconds (0.8 with Quick hop); reduced motion skipping it; the fallback (6-8 small hops across the top third, never one big bounce) for two equal lines, a blank canvas and an unreadable one; which chart is ridden when there are several (`quote.html?charts=`: range tabs with a smaller or a bigger all-time chart, SVG and canvas; a mini chart and a sparkline; a bigger chart far from the price; the main chart still loading), with the debug log of the choice; a steady climb ridden in 6 or more landings; the card and the CSV identical with the SVG chart, the canvas chart and no chart; `crypto.html`'s canvas; exact restore; the saved corpus quote pages (traced or fallback, and how many landings, reported); GIFs of the ride and stills mid-hop in `test-pages/local/screens/step27/` |
 | `test_trade.py` | Trade Analysis on `quote.html` and `crypto.html`: on a page that enforces Trusted Types (Reader and Trade Analysis to their cards, the expanded view, Save as PDF); a quote built late (`quote.html?late=MS`: the wait for the price, giving up after 4 seconds, no wait without a ticker); the stats read (the analyst target only in Valuation, never on the card, in context lines or given to the AI), price, change, quote and capture times, range bars, the key stats grid, every price history figure against values worked out in Python from the page's table, a figure's explanation and its highlighted rows, context lines, wording, Recapture, the CSV (v1 columns, "calculated"), the expanded view's sections, the chart ride (along the line, left to right, on the SVG and the canvas charts; details in `test_chart_ride.py`), Quick hop, reduced motion, suggestions both ways, the AI summary (a mock) losing advice wording and its own sums, exact restore; the saved real quote pages when present (Yahoo Finance quote, historical data and markets pages, Google Finance stock and ETF pages, CoinMarketCap), each checked against what the page shows, with what was found and missed reported; screenshots in `test-pages/local/screens/step26/` |
@@ -643,7 +646,9 @@ the figure (`value`, or `low`/`high` for a range, `type`, `currency`, `scale`, a
   percentage change over an amount.
 - **period** and **periodSource**: the period in the same clause (`clause`), then elsewhere in
   the sentence (`sentence`), then the table column header (`table`), then the line that
-  introduces a list (`listIntro`), then the nearest heading (`heading`, including bold-paragraph
+  introduces a list (`listIntro`: the line before a `<ul>`/`<ol>`, or, for bullets drawn as
+  lines starting with "•" as SEC filings do, the first line before them that ends with a
+  colon), then the nearest heading (`heading`, including bold-paragraph
   headings, and the page's title until the first heading), then the page's most common period
   (`page`), or none. Guidance never takes the page's period, since that is usually the quarter
   just reported. A table's change column never takes a heading or page period.
@@ -747,8 +752,16 @@ the figure (`value`, or `low`/`high` for a range, `type`, `currency`, `scale`, a
 - **tolerance**: "plus or minus 2%", "±2%" or "plus or minus 50 basis points" on a guidance
   figure is added to its display ("$54.0B ±2%") instead of becoming its own fact.
 
-Money displays keep the page's decimal places when the unit matches ("$54.0 billion" shows as
-"$54.0B").
+Displays never round away a digit the page states: "$54.0 billion" shows as "$54.0B", "$1.75
+billion" as "$1.75B", "71.0%" as "71.0%", a range at the precision of its ends ("$1.70B–$1.75B",
+"71.0%–72.0%"), a tolerance as written ("±2.0%"), a dividend of "$0.795" as "$0.795". The
+summaries, notes, PDF and Excel all use this display. Money converted to a larger unit (a table's
+"$46,743" in millions) still reads to one decimal ("$46.7B").
+
+A percentage in guidance on an amount metric is that metric's growth, never the metric itself:
+"cloud revenue … up 23% to 25%" is "Guidance: Cloud revenue growth" and "operating expense growth
+… in the high-30% range" is "Guidance: Operating expense growth". Rates (margins, tax rates) are
+percentages already, so a guided margin stays "Guidance: Gross margin".
 
 ### The card in detail
 
@@ -853,7 +866,7 @@ nothing checks a mode's name:
 | `motion`: pace | 1 (the full show) | 2 (between Full show and Quick hop) | 1.5 |
 | `motion`: cluster | 0 (always hops) | 150px: a target in the same table or list, or within 150px of the last and in view, is caught with tongue flicks from where the frog sits | 150px, the same |
 | `marks` | none | a check in the left margin by each block read (one per table row), muted green, absolutely positioned; above 150 blocks only the blocks with scored figures | none |
-| `result` | the card (or the expanded view if that's how it was left) | the expanded view, with "Show all numbers" on and Copy as notes first in Export | the trader card (`view: "trader"`) |
+| `result` | the card, always ("Show all numbers" off in the expanded view; a "Switch to Analyst" line when Analyst would add a section) | the expanded view, with the analysis sections (`analysis: true`), "Show all numbers" on and Copy as notes first in Export | the trader card (`view: "trader"`) |
 | Suggested on | | | quote pages; on release and news pages it suggests Reader |
 
 Reader uses exactly the values Frogbot used before modes: the same picks, hops, card and
@@ -890,6 +903,48 @@ plug in as new definitions.
   **Suggest a better mode** on the options page turns it off.
 - **Exports**: the CSV (format v1) is unchanged. The Excel Overview's title block and Copy as
   notes add a "Mode" line, and the PDF brief shows the mode under its title.
+
+### Analyst's analysis
+
+In Analyst (step 28, `content/analysis.js`, pure functions run on the fact records) the expanded
+view adds sections between the key figure tiles and the existing sections, in this order; a
+section with nothing in it isn't shown. Everything comes from figures on the page; nothing is
+fetched, estimated or forecast.
+
+- **The rules**: figures are combined only when their period, basis (GAAP / non-GAAP), currency
+  and scale match; when they don't, or a period isn't certain, the calculation is skipped rather
+  than guessed. A figure the page states always wins: a calculation is then only used to check it.
+  A calculated figure is marked "calc" and says "Calculated from …"; clicking it shows the formula
+  and "Show the figures" highlights the page figures it came from. Calculated figures never go
+  into the summary, the AI summary or the lines an AI summary is written from, and the number
+  checker never accepts them.
+- **Comparison**: one table per basis, Metric | current period | prior period | Change. The
+  page's own change is used where it states one (one change for the figure), else it's
+  calculated (percentage points for percentages).
+- **Margins and ratios**: gross, operating, net and EBITDA margins for the current and prior
+  period, and revenue and EPS growth when the page doesn't state them. A margin the page states is
+  shown as stated.
+- **Segments**: each segment's revenue, share of total revenue and change, largest first. When
+  some segments add up to the total and others don't, it says which form a separate breakdown;
+  when they're more than 2% off the total it says "Segments listed here don't add up to total
+  revenue; the page may list only some of them."
+- **GAAP vs non-GAAP**: each pair with the gap as an amount and as a % of GAAP; the adjustment
+  items from reconciliation tables (here only, never on the card) and one-off items mentioned in
+  the text.
+- **Guidance**: each guidance figure with the previous guidance where the page gives one, and a
+  status (Raised, Lowered, Held or New; Widened or Narrowed when the range ends move apart or
+  together), compared by the ends of the ranges; and a result against earlier guidance for the same
+  period ("Q3 revenue $482.6M vs guidance of $470M–$480M: above the range").
+- **Worth checking**: factual flags, each with a Show button: values for the same figure that
+  differ beyond rounding, a stated margin or growth rate that differs from the one worked out
+  (beyond rounding of the figures used), segments that don't add up, a headline figure with
+  nothing to compare it with, and guidance with no period.
+- **Exports**: Copy as notes, Save as PDF and the Excel Overview include the sections. The CSV
+  stays format v1: calculated figures are extra rows with the qualifier "calculated" and the
+  formula in `source_text`.
+- **Reader** stays light: it always ends on the card, "Show all numbers" starts off, and when
+  Analyst would add a section the card's footer says "Want margins, segments and comparisons?
+  Switch to Analyst" (a one-click rerun; hidden when **Suggest a better mode** is off).
 
 ### Trade Analysis
 

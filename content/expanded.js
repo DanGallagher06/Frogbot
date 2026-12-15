@@ -179,6 +179,43 @@
     }
     .pill.good { background: var(--good-bg); color: var(--good); }
     .pill.bad { background: var(--bad-bg); color: var(--bad); }
+    /* Analysis (Analyst mode) */
+    .an { margin: 0 0 4px; }
+    .an-sub { margin: 10px 16px 4px; color: var(--fg); font-size: 12px; font-weight: 650; }
+    .an-wrap { margin: 0 16px; overflow-x: auto; }
+    .an-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .an-table th { padding: 4px 6px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 600; text-align: left; white-space: nowrap; }
+    .an-table td { padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .an-table .n { text-align: right; white-space: nowrap; }
+    .an-name { color: var(--fg); }
+    .an-fig, .an-calc {
+      padding: 1px 4px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--fg);
+      font: inherit;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .an-fig:hover, .an-calc:hover { background: var(--row-hover); }
+    .an-fig:focus-visible, .an-calc:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+    .an-calc { border-bottom: 1px dashed var(--muted); border-radius: 4px 4px 0 0; }
+    .an-calc[aria-expanded="true"] { background: var(--mark); }
+    .an-tag { margin-left: 4px; padding: 0 4px; border-radius: 3px; background: var(--tag-bg); color: var(--muted); font-size: 10px; font-weight: 600; vertical-align: 1px; }
+    .an-explain { margin: 6px 16px 2px; padding: 8px 10px; border-radius: 8px; background: var(--surface); }
+    .an-explain[hidden] { display: none; }
+    .an-explain .r-where, .an-explain .r-quote { margin: 0 0 6px; }
+    .an-note { margin: 6px 16px 0; color: var(--muted); font-size: 12px; }
+    .an-list { margin: 4px 16px 0; padding-left: 18px; }
+    .an-list li { margin: 3px 0; }
+    .an-where { color: var(--muted); }
+    .an-item { color: var(--fg); }
+    .an-checks { padding-left: 0; list-style: none; }
+    .an-checks li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+    .an-check-text { flex: 1; }
+    .an-show { flex: none; padding: 2px 10px; font-size: 12px; }
+    .an-status { padding: 1px 7px; border-radius: 999px; background: var(--neutral-bg); color: var(--neutral); font-size: 11.5px; font-weight: 600; }
     /* Tools */
     .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 16px 4px; }
     .search {
@@ -673,6 +710,167 @@
         tiles.appendChild(tile);
       }
       body.appendChild(tiles);
+    }
+
+    // ---- 3b. Analysis (Analyst mode, content/analysis.js): Comparison, Margins and ratios,
+    // Segments, GAAP vs non-GAAP, Guidance, Worth checking. Sections with nothing are left out.
+    // A page figure jumps to its place on the page; a calculated one opens its explanation (what
+    // it's calculated from, the formula) with a button that highlights the figures it used.
+    const analysis = options.analysis || null;
+    if (analysis && analysis.sections && analysis.sections.length) {
+      const byId = new Map(facts.map((f) => [f.id, f]));
+      const titles = window.FrogbotAnalysis.SECTION_TITLES;
+      const section = (key) => {
+        const sec = el("section", "an");
+        sec.dataset.analysis = key;
+        sec.setAttribute("aria-label", titles[key]);
+        sec.appendChild(el("h3", "block", titles[key]));
+        body.appendChild(sec);
+        return sec;
+      };
+      // One explanation box per table, under it.
+      const explainer = (host) => {
+        const box = el("div", "an-explain");
+        box.hidden = true;
+        host.appendChild(box);
+        let shownFor = null;
+        return (c, button) => {
+          if (shownFor === button && !box.hidden) {
+            box.hidden = true;
+            button.setAttribute("aria-expanded", "false");
+            shownFor = null;
+            return;
+          }
+          if (shownFor) shownFor.setAttribute("aria-expanded", "false");
+          box.replaceChildren(el("p", "r-where", c.note), el("p", "r-quote r-formula", c.formula));
+          const show = el("button", "btn primary show", "Show the figures");
+          show.type = "button";
+          show.addEventListener("click", () => kit.explainFacts(c.inputs));
+          box.appendChild(show);
+          box.hidden = false;
+          button.setAttribute("aria-expanded", "true");
+          shownFor = button;
+        };
+      };
+      // A cell: a calculated figure (marked), a page figure (jumps to it), or plain text.
+      const cell = (value, explain, extraClass = "") => {
+        const td = el("td", `n ${extraClass}`.trim());
+        if (!value) return td;
+        if (value.calculated) {
+          const b = el("button", "an-calc");
+          b.type = "button";
+          b.append(document.createTextNode(value.display), el("span", "an-tag", "calc"));
+          b.title = `${value.note}. ${value.formula}`;
+          b.setAttribute("aria-label", `${value.display}, calculated: show how`);
+          b.setAttribute("aria-expanded", "false");
+          b.addEventListener("click", () => explain(value, b));
+          td.appendChild(b);
+          return td;
+        }
+        const id = value.id || value.factId;
+        const f = id ? byId.get(id) : null;
+        if (!f) {
+          td.textContent = value.display;
+          return td;
+        }
+        const b = el("button", "an-fig", value.display);
+        b.type = "button";
+        b.title = "Show on the page";
+        b.setAttribute("aria-label", `${value.display}: show on the page`);
+        b.addEventListener("click", () => kit.jump(f));
+        td.appendChild(b);
+        return td;
+      };
+      const table = (host, head, rows) => {
+        const wrap = el("div", "an-wrap");
+        const t = el("table", "an-table");
+        const tr = el("tr");
+        head.forEach((h, i) => tr.appendChild(el("th", i ? "n" : null, h)));
+        t.appendChild(el("thead")).appendChild(tr);
+        const tbody = t.appendChild(el("tbody"));
+        wrap.appendChild(t);
+        host.appendChild(wrap);
+        const explain = explainer(host);
+        for (const r of rows) {
+          const row = el("tr");
+          row.appendChild(el("td", "an-name", r[0]));
+          for (const v of r.slice(1)) row.appendChild(typeof v === "string" || v == null ? el("td", "n", v || "") : cell(v, explain));
+          tbody.appendChild(row);
+        }
+        return t;
+      };
+      const sub = (host, text) => host.appendChild(el("p", "an-sub", text));
+      const note = (host, text) => host.appendChild(el("p", "an-note", text));
+      for (const key of analysis.sections) {
+        const sec = section(key);
+        if (key === "comparison") {
+          for (const t of analysis.comparison) {
+            sub(sec, t.title);
+            table(sec, ["Metric", short(t.current), short(t.prior), "Change"], t.rows.map((r) => [r.label, r.current, r.prior, r.change]));
+          }
+        } else if (key === "margins") {
+          for (const t of analysis.margins) {
+            sub(sec, t.title);
+            table(sec, ["Metric", ...t.periods.map(short)], t.rows.map((r) => [r.label, ...r.cells.slice(0, t.periods.length)]));
+          }
+        } else if (key === "segments") {
+          const s = analysis.segments;
+          sub(sec, short(s.period));
+          table(sec, ["Segment", "Revenue", "Share of total", "Change"], s.rows.map((r) => [r.name, r.revenue, r.share, r.change]));
+          note(sec, s.total ? `Total revenue ${s.total.display}` : "No total revenue for this period on the page, so no shares.");
+          if (s.note) note(sec, s.note);
+        } else if (key === "gaap") {
+          const g = analysis.gaap;
+          if (g.pairs.length) table(sec, ["Metric", "GAAP", "Non-GAAP", "Gap", "% of GAAP"], g.pairs.map((p) => [p.label, p.gaap, p.nonGaap, p.gap, p.share]));
+          if (g.adjustments.length) {
+            sub(sec, "Adjustment items");
+            const list = sec.appendChild(el("ul", "an-list"));
+            for (const a of g.adjustments) {
+              const li = list.appendChild(el("li"));
+              li.appendChild(el("span", "an-item", `${a.label}: `));
+              a.figures.forEach((x, i) => {
+                if (i) li.appendChild(document.createTextNode(", "));
+                const f = byId.get(x.id);
+                const b = el("button", "an-fig", `${x.display}${x.period ? ` (${short(x.period)})` : ""}`);
+                b.type = "button";
+                if (f) b.addEventListener("click", () => kit.jump(f));
+                li.appendChild(b);
+              });
+            }
+          }
+          if (g.oneOffs.length) {
+            sub(sec, "One-off items mentioned");
+            const list = sec.appendChild(el("ul", "an-list"));
+            for (const o of g.oneOffs) {
+              const li = list.appendChild(el("li"));
+              const f = byId.get(o.id);
+              const b = el("button", "an-fig", o.display);
+              b.type = "button";
+              if (f) b.addEventListener("click", () => kit.jump(f));
+              li.append(b, el("span", "an-where", ` · ${o.text}`));
+            }
+          }
+        } else if (key === "guidance") {
+          const t = table(sec, ["Metric", "Period", "Guidance", "Previous", "Status"], analysis.guidance.map((g) => [g.label, g.period ? short(g.period) : "", g.current, g.previous, g.status]));
+          for (const [i, g] of analysis.guidance.entries()) {
+            const statusCell = t.tBodies[0].rows[i].cells[4];
+            statusCell.replaceChildren(el("span", `an-status ${g.status.toLowerCase()}`, g.status));
+          }
+          for (const g of analysis.guidance) if (g.actual) note(sec, g.actual.text);
+        } else if (key === "checks") {
+          const list = sec.appendChild(el("ul", "an-list an-checks"));
+          for (const c of analysis.checks) {
+            const li = list.appendChild(el("li"));
+            li.dataset.check = c.kind;
+            li.appendChild(el("span", "an-check-text", c.text));
+            const b = el("button", "btn an-show", "Show");
+            b.type = "button";
+            b.setAttribute("aria-label", `Show the figures: ${c.text}`);
+            b.addEventListener("click", () => kit.explainFacts(c.factIds));
+            li.appendChild(b);
+          }
+        }
+      }
     }
 
     // ---- 4. All figures ----

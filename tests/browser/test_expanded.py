@@ -2,7 +2,7 @@
 
 Covers: opening it from the card's expand icon, its "See everything" link and the E key;
 collapsing it; Escape (first back to the card, then closing Frogbot) and × (closing everything);
-the page staying visible and scrollable beside it; the remembered view and width; resizing by
+the page staying visible and scrollable beside it; Reader ending on the card even when the view was left open, the remembered width; resizing by
 dragging its left edge and with the arrow keys, between 420px and 60% of the window; the
 full-window layout in narrow windows; the key figure tiles and section rows jumping to their
 exact figures; rows opening to show their source (one at a time) with "Show on page"; rows
@@ -265,18 +265,14 @@ def remembered_and_resizing():
         report("the frog follows the panel's edge as it resizes", s["frogRect"] and abs(s["frogRect"]["cx"] - (s["rect"]["left"] - 46 / 3)) < 4, json.dumps([s["frogRect"], s["rect"]["left"]]))
         click(d, ".panel .close")
 
-        # Next run: straight to the expanded view, at the remembered width.
+        # Next run: Reader always ends on the card (step 28); opening the view uses the remembered width.
         start(d, "test-page", stub=True)
         s = d.execute_script(STATE)
-        report("next time it opens as the expanded view, at the remembered width", s["expanded"] and abs(s["rect"]["width"] - w) <= 1, json.dumps(s))
-        click(d, ".panel .collapse")
-        time.sleep(0.2)
-        stored = d.execute_script("return JSON.parse(sessionStorage.getItem('__frogbotStore') || '{}')")
-        report("collapsing is remembered too (expandedView: false)", stored.get("expandedView") is False, json.dumps(stored))
-        escape_key(d)
-        start(d, "test-page", stub=True)
+        report("next time Reader still ends on the small card (step 28)", s["cardShown"] and not s["expanded"], json.dumps(s))
+        click(d, ".see-all")
+        time.sleep(0.3)
         s = d.execute_script(STATE)
-        report("…so the run after opens the small card", s["cardShown"] and not s["expanded"], json.dumps(s))
+        report("…and the expanded view opens at the remembered width", s["expanded"] and abs(s["rect"]["width"] - w) <= 1, json.dumps(s))
     finally:
         d.quit()
 

@@ -528,7 +528,79 @@
     };
   }
 
-  const harness = { runTests, runScoreTests, runFactsTests, runSummaryTests, runQuoteTests };
+  // ---- Analysis cases (tests/analysis-cases.js): Analyst's sections, from hand-checked figures ----
+  //
+  // Each case builds facts from `units` (as in facts-cases.js), runs FrogbotAnalysis.analyse() and
+  // compares its tables (FrogbotAnalysis.tables(): title, rows of strings, notes) with `expect`:
+  //   sections  the section keys, in order (exactly)
+  //   tables    { title: rows } for each table named (rows exactly)
+  //   notes     { title: notes } (exactly)
+  //   checks    the "Worth checking" lines (exactly; [] for none)
+  //   absent    table titles that must not appear
+  // Checker cases (kind "checker") give a fake AI summary instead, and `keep`: which of its
+  // sentences the number checker should keep (calculated figures are never accepted).
+  function runAnalysisTests(analysis, facts, score, summary, cases) {
+    const started = Date.now();
+    const results = [];
+    for (const c of cases || []) {
+      const built = facts.buildFacts([{ units: factUnits(score, c.units) }], [], c.context || {});
+      const problems = [];
+      let got = [];
+      if (c.kind === "checker") {
+        const r = analysis.analyse(built);
+        const sources = c.units.map(unitText);
+        const checked = summary.checkSummary(c.summary, built, sources);
+        const all = score.splitSentences(c.summary).map((x) => x.text);
+        const keep = all.map((t) => checked.sentences.some((x) => x.text === t));
+        if (JSON.stringify(keep) !== JSON.stringify(c.keep)) problems.push(`keep: expected ${JSON.stringify(c.keep)}, got ${JSON.stringify(keep)}`);
+        // The calculated figure must really be one the analysis worked out (not on the page).
+        for (const shown of c.calculated || []) {
+          if (!r.calculated.some((x) => x.display === shown)) problems.push(`${shown} is not among the calculated figures`);
+          if (built.some((f) => f.display === shown)) problems.push(`${shown} is a figure on the page, not a calculated one`);
+        }
+        got = [...checked.sentences.map((x) => `kept: ${x.text}`), ...checked.dropped.map((d) => `dropped: ${d.text} (${d.reason})`)];
+      } else {
+        const r = analysis.analyse(built);
+        const tables = analysis.tables(r);
+        got = [
+          `sections: ${r.sections.join(", ") || "none"}`,
+          ...tables.flatMap((t) => [`[${t.title}]${t.head ? ` ${t.head.join(" | ")}` : ""}`, ...t.rows.map((row) => `  ${row.join(" | ")}`), ...t.notes.map((n) => `  note: ${n}`)]),
+        ];
+        const e = c.expect || {};
+        if (e.sections && JSON.stringify(r.sections) !== JSON.stringify(e.sections)) problems.push(`sections: expected ${JSON.stringify(e.sections)}, got ${JSON.stringify(r.sections)}`);
+        for (const [title, rows] of Object.entries(e.tables || {})) {
+          const t = tables.find((x) => x.title === title);
+          if (!t) problems.push(`no table "${title}"`);
+          else if (JSON.stringify(t.rows) !== JSON.stringify(rows)) problems.push(`"${title}": expected ${JSON.stringify(rows)}, got ${JSON.stringify(t.rows)}`);
+        }
+        for (const [title, notes] of Object.entries(e.notes || {})) {
+          const t = tables.find((x) => x.title === title);
+          if (!t || JSON.stringify(t.notes) !== JSON.stringify(notes)) problems.push(`notes of "${title}": expected ${JSON.stringify(notes)}, got ${JSON.stringify(t ? t.notes : null)}`);
+        }
+        if (e.checks) {
+          const texts = r.checks.map((x) => x.text);
+          if (JSON.stringify(texts) !== JSON.stringify(e.checks)) problems.push(`checks: expected ${JSON.stringify(e.checks)}, got ${JSON.stringify(texts)}`);
+        }
+        for (const title of e.absent || []) if (tables.some((x) => x.title === title)) problems.push(`table "${title}" should not appear`);
+      }
+      const text = `${c.name}: ${c.units.map(unitText).join("  +  ")}`;
+      results.push({ kind: c.kind, name: c.name, text, got, problems, pass: problems.length === 0 });
+    }
+    const passed = results.filter((r) => r.pass).length;
+    const byKind = {};
+    for (const r of results) {
+      byKind[r.kind] = byKind[r.kind] || { passed: 0, total: 0 };
+      byKind[r.kind].total += 1;
+      if (r.pass) byKind[r.kind].passed += 1;
+    }
+    return {
+      results,
+      byKind,
+      summary: { total: results.length, passed, failed: results.length - passed, accuracy: results.length ? Math.round((passed / results.length) * 1000) / 10 : null, ms: Date.now() - started },
+    };
+  }
+
+  const harness = { runTests, runScoreTests, runFactsTests, runSummaryTests, runQuoteTests, runAnalysisTests };
   if (typeof window !== "undefined") window.FrogbotTestHarness = harness;
   if (typeof module !== "undefined" && module.exports) module.exports = harness;
 })();

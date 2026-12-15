@@ -49,6 +49,7 @@ SUITES = [
     "test_modes.py",
     "test_trade.py",
     "test_chart_ride.py",
+    "test_analyst.py",
 ]
 # Known issues (see "Known issues" in the README): BBC can switch to scrolling the article inside
 # a box after the frog appears, so these checks fail on some runs.
@@ -86,7 +87,8 @@ def leftovers():
         script = "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress"
         out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, text=True,
                              encoding="utf-8", errors="replace").stdout.strip()
-        rows = json.loads(out) if out else []
+        # strict=False: a process's command line may hold raw control characters.
+        rows = json.loads(out, strict=False) if out else []
         rows = [rows] if isinstance(rows, dict) else rows
         procs = [(r["ProcessId"], r["ParentProcessId"], (r["Name"] or "").lower(), r.get("CommandLine") or "") for r in rows]
     else:

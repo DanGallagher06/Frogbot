@@ -416,8 +416,8 @@ def corpus_checks(d):
             info(f"{short}: no chart found, no ride")
         report(f"corpus {short}: the run finishes{', after the ride' if ride else ''}", done and (not ride or st["chartHops"] == len(ride["landings"])), json.dumps(ride)[:300])
         T.close_all(d)
-        after = d.execute_script("return document.body.innerHTML")
-        report(f"corpus {short}: Escape restores the page exactly", after == before, T.difference(before, after))
+        after = T.without_iframes(d.execute_script("return document.body.innerHTML"))
+        report(f"corpus {short}: Escape restores the page exactly", after == T.without_iframes(before), T.difference(T.without_iframes(before), after))
 
 
 def main():

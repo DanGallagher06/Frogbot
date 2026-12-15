@@ -20,6 +20,7 @@
     "content/ai-summary.js",
     "content/quote.js",
     "content/xlsx.js",
+    "content/analysis.js",
     "content/expanded.js",
     "content/trader.js",
     "content/card.js",

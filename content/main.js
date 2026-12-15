@@ -1,5 +1,5 @@
 // Frogbot: entry point, injected after shared/modes.js, frog.js, highlight.js, extract.js, score.js,
-// facts.js, summary.js, ai-summary.js, quote.js, xlsx.js, expanded.js, trader.js and card.js each
+// facts.js, summary.js, ai-summary.js, quote.js, xlsx.js, analysis.js, expanded.js, trader.js and card.js each
 // time "Release the frog" is clicked. The
 // release sets the window.__frogbot* flags first (debug, AI, speed, mode, suggestions).
 // window.FrogbotRun() runs the frog once; switching modes on the card runs it again in the new mode.
@@ -14,6 +14,7 @@ window.FrogbotRun = (quoteWaited = null) => {
   const AI = window.FrogbotAI;
   const Modes = window.FrogbotModes;
   const Quote = window.FrogbotQuote;
+  const Analysis = window.FrogbotAnalysis;
 
   // One run at a time: releasing again mid-run does nothing. Once a run has finished, its
   // frog, card and highlights make way for the new run.
@@ -68,15 +69,18 @@ window.FrogbotRun = (quoteWaited = null) => {
   // Tests recording the ride slow it down (window.__frogbotRideSlowdown, with __frogbotTestMode) to
   // capture more frames, then play it back at real speed. Never honoured in the real extension, where
   // a page's globals aren't visible to the content scripts (see ai-summary.js).
-  function rideSlowdown() {
+  function testHooks() {
     let inExtension = false;
     try {
       inExtension = Boolean(typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.id);
     } catch {
       inExtension = false;
     }
+    return !inExtension && window.__frogbotTestMode === true;
+  }
+  function rideSlowdown() {
     const n = Number(window.__frogbotRideSlowdown);
-    return !inExtension && window.__frogbotTestMode === true && n > 1 && n <= 10 ? n : 1;
+    return testHooks() && n > 1 && n <= 10 ? n : 1;
   }
   const START_CLEARANCE = 10; // gap between the frog's bottom edge and the first block
   const MAX_ABOVE_CONTAINER = 80; // how far above the main container the frog may start
@@ -775,7 +779,7 @@ window.FrogbotRun = (quoteWaited = null) => {
     const summary = ai.phase === "done" && ai.summary ? ai.summary : rulesSummary;
     return {
       hidden: true, onClose: () => Frogbot.remove(), onJump: jumpTo, onJumpNumber: jumpToNumber, summary, ai: { ...ai }, onGetAI: getAI, page, onMove, coverage: cover,
-      mode, modes: Modes.list(), onMode: switchMode, suggestion,
+      mode, modes: Modes.list(), onMode: switchMode, suggestion, analysis, offerAnalysis, onExplainFacts: explainFacts,
       ...(trade ? { quote: quoteView(), onExplain: explain, onRecapture: recapture } : {}),
       ...extra,
     };
@@ -801,10 +805,9 @@ window.FrogbotRun = (quoteWaited = null) => {
       return;
     }
     if (quickHop()) {
-      // The results straight away (the card, or the expanded view if that's how it was left);
-      // then the frog hops onto them.
+      // The card straight away (modes that end on the card always do, whatever view was used
+      // last); then the frog hops onto it.
       await Card.reveal({ animate: false });
-      if (mode.result.view === "card") await Card.restoreView({ animate: false });
       if (cancelled) return;
       const spot = perchOn(Card.rect());
       await Frogbot.hopToFixed(spot);
@@ -822,9 +825,8 @@ window.FrogbotRun = (quoteWaited = null) => {
     if (cancelled) return;
     await Card.reveal({ origin: Frogbot.mouthPosition(), animate: !reducedMotion() });
     perched = true;
-    // Straight on to the expanded view if that's how the user last left it (modes that end on the
-    // card; the trader card is Trade Analysis's own).
-    if (!cancelled && mode.result.view === "card") await Card.restoreView();
+    // Modes that end on the card (Reader) always end there, even if the expanded view was used
+    // last; it still opens from the card.
   }
 
   // ---- The on-device AI summary ----
@@ -889,7 +891,13 @@ window.FrogbotRun = (quoteWaited = null) => {
   // site re-rendered), outline the block it came from instead.
   function jumpTo(fact, index) {
     if (cancelled) return;
+    const found = targetOf(fact, index);
+    if (found) focusOn(found.target, found.marks);
+  }
+  // Where a fact's figure is on the page: { target, marks }, or null.
+  function targetOf(fact, index) {
     const source = fact.sources[index] || fact.sources[0];
+    if (!source) return null;
     const key = figureKey(source.blockIndex, source.matchStart);
     const marks = (markIndex.get(key) || []).filter((m) => m.isConnected);
     let target = marks[0];
@@ -898,19 +906,42 @@ window.FrogbotRun = (quoteWaited = null) => {
       // was listed) is highlighted when first asked for. Marks that existed and are gone (the
       // site re-rendered) get the block outlined instead.
       const entry = !markIndex.has(key) && cover.numbers.find((x) => x.key === key);
-      if (entry) return jumpToNumber(entry);
+      if (entry) return numberTarget(entry);
       const block = blocks[source.blockIndex];
       target = block && block.element.isConnected ? block.element : null;
       if (debug) console.log(`Frogbot: the highlight for ${fact.label} ${fact.display} has gone; outlining its block instead`, target);
-      if (!target) return;
+      if (!target) return null;
     }
-    focusOn(target, marks);
+    return { target, marks };
+  }
+
+  // A calculated figure (Analyst's analysis): the figures it was worked out from, all highlighted
+  // on the page together, the first in view.
+  function explainFacts(ids) {
+    if (cancelled || !ids) return;
+    const targets = [];
+    const marks = [];
+    for (const id of ids) {
+      const fact = facts.find((f) => f.id === id);
+      if (!fact) continue;
+      const found = targetOf(fact, 0);
+      if (!found) continue;
+      targets.push(found.target);
+      marks.push(...found.marks);
+    }
+    if (!targets.length) return;
+    targets.sort((a, b) => (a === b ? 0 : a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    focusOn(targets[0], marks.length ? marks : targets);
   }
 
   // A number the facts didn't catch ("Other numbers on this page"): highlighted when first
   // asked for (the marks go with everything else on Escape), then jumped to like a fact.
   function jumpToNumber(entry) {
     if (cancelled || !entry) return;
+    const found = numberTarget(entry);
+    if (found) focusOn(found.target, found.marks);
+  }
+  function numberTarget(entry) {
     let marks = (markIndex.get(entry.key) || []).filter((m) => m.isConnected);
     if (!marks.length) {
       const where = locate(entry.unit, entry.n);
@@ -924,9 +955,9 @@ window.FrogbotRun = (quoteWaited = null) => {
     if (!target) {
       const block = blocks[entry.blockIndex];
       target = block && block.element.isConnected ? block.element : null;
-      if (!target) return;
+      if (!target) return null;
     }
-    focusOn(target, marks);
+    return { target, marks };
   }
 
   // Scrolls a figure (or its block) to the middle of the window and pulses it, the frog looking on.
@@ -1025,12 +1056,21 @@ window.FrogbotRun = (quoteWaited = null) => {
     for (const x of cover.numbers) if (!x.factId && quote.covers(blockElement(x.blockIndex))) x.factId = "quote";
     cover.others = cover.numbers.filter((x) => !x.factId);
   }
+  // Tests (test mode, never the extension) read the run's fact records.
+  if (testHooks()) window.__frogbotFacts = facts;
   // What kind of page this is, and a better mode for it if one exists (never switched to
   // automatically; the card offers it). Suggestions can be turned off on the options page.
   const pageType = Extract.detectPageType({ blocks, info, identity: page });
   const suggested = window.__frogbotSuggest === false ? null : Modes.suggestionFor(pageType.type, mode.id);
   const suggestion = suggested ? { mode: suggested, pageType: pageType.type, typeName: Modes.PAGE_TYPE_NAMES[pageType.type] || pageType.type } : null;
   stats.pageType = pageType.type;
+  // Analyst's analysis sections (content/analysis.js), worked out only from the page's figures;
+  // and in Reader, whether Analyst would add any (the card then offers it, if suggestions are on).
+  const analysis = mode.result.analysis && Analysis ? Analysis.analyse(facts) : null;
+  const offerAnalysis =
+    mode.offerAnalysis && Analysis && window.__frogbotSuggest !== false && Modes.exists(mode.offerAnalysis) && Analysis.addsSections(facts) ? { mode: Modes.get(mode.offerAnalysis) } : null;
+  stats.analysis = analysis ? analysis.sections : null;
+  stats.offerAnalysis = Boolean(offerAnalysis);
   if (debug) console.log(`Frogbot: ${mode.name} mode; this looks like a ${pageType.type} page`, pageType.signals);
   // The rules summary, and the sentences and rows the AI summary is written from (page order). In
   // Trade Analysis, the summary is its context lines, and the AI also reads the quote's stat lines.

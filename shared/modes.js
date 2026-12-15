@@ -21,7 +21,11 @@
 //                           the frog catches (null for all)
 //   result                  the view the run ends on ("card", "expanded" or "trader"), whether
 //                           "Show all numbers" starts on, the export listed first, and
-//                           sectionTitles (the expanded view's section names, where they differ)
+//                           sectionTitles (the expanded view's section names, where they differ),
+//                           and analysis (true: the expanded view and the exports add the analysis
+//                           sections of content/analysis.js: comparison, margins, segments...)
+//   offerAnalysis           a mode to offer at the bottom of the card when it would add analysis
+//                           sections on this page ("Switch to Analyst"); suggestions setting applies
 //   quote                   reading quote pages (content/quote.js): stats, the price history table
 //                           and the chart the frog hops along; null for modes that don't
 //   suggestFor              page types (see FrogbotExtract.detectPageType) this mode suits better
@@ -55,6 +59,7 @@
     result: { view: "card", showAllNumbers: false, exportFirst: null },
     quote: null,
     suggestFor: [],
+    offerAnalysis: "analyst",
   };
 
   const ANALYST = {
@@ -66,7 +71,7 @@
     // Brisker than the full show (Quick hop is 6x): hops, flicks and pauses at half the time.
     motion: { pace: 2, cluster: 150 },
     marks: { coverage: true, maxBlocks: 150 },
-    result: { view: "expanded", showAllNumbers: true, exportFirst: "copy-notes" },
+    result: { view: "expanded", showAllNumbers: true, exportFirst: "copy-notes", analysis: true },
     quote: null,
     suggestFor: [],
   };

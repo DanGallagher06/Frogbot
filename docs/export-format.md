@@ -18,7 +18,13 @@ The stat card has two downloads with the same rows and columns:
 - Fields holding a comma, a double quote or a line break are wrapped in double quotes, with any
   quotes inside doubled (`"Sales, ""core"" – UK"`). This is standard CSV (RFC 4180).
 - Row order: the card's main table, including the rows behind "Show all", in the card's order;
-  then the "Also caught" figures.
+  then the "Also caught" figures; then, in Analyst and Trade Analysis, the figures Frogbot
+  calculated from the page's own figures.
+- Calculated rows: `qualifiers` starts with `calculated` (then the basis, such as `non-GAAP`,
+  and any variant), `role` is `level`, `period` is the period worked out for, and `source_text`
+  holds the formula ("Operating income $66.3M ÷ revenue $422.6M × 100"). Margins and
+  shares are `percent`, changes in percentages `percentage_points`. Every other column means the
+  same as for a figure read from the page.
 - A blank field means "not known" or "doesn't apply". Frogbot leaves a field blank rather than
   guess.
 - Numeric columns (`value`, `low`, `high`, `change_value`, `prior_value`) are plain numbers
@@ -72,8 +78,10 @@ two sheets:
   and comparisons, Also caught), each with a bold heading and count and the columns Metric,
   Figure, Change, Prior and Period. Figures, changes and priors are numbers formatted as on the
   card; ranges are text ("$505M–$525M"); periods are the full text. Columns are fitted; there are
-  no filters or frozen panes. Its layout may change between versions: use All data, or the CSV,
-  for anything automated.
+  no filters or frozen panes. In Analyst, the analysis sections (Comparison, Margins and ratios,
+  Segments, GAAP vs non-GAAP, Guidance, Worth checking) come before those tables, as in the
+  expanded view, with calculated figures marked "(calculated)". Its layout may change between
+  versions: use All data, or the CSV, for anything automated.
 - **All data** (until step 21 the only sheet, then called "Frogbot"): the same rows as the CSV, in
   the same order, as described below.
 
